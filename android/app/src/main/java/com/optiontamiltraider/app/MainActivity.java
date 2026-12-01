@@ -34,10 +34,14 @@ public class MainActivity extends BridgeActivity {
     WebView webView = getBridge().getWebView();
     if (webView != null) {
       WebSettings settings = webView.getSettings();
-      // Remove "; wv)" token so Google OAuth works inside the in-app WebView
+      // Remove "; wv)" token so Google OAuth works inside the in-app WebView and tag our Android app
       String ua = settings.getUserAgentString();
       if (ua != null) {
-        settings.setUserAgentString(ua.replace("; wv)", ")").replace("Version/4.0 ", ""));
+        String cleanUa = ua.replace("; wv)", ")").replace("Version/4.0 ", "");
+        if (!cleanUa.contains("OptionTamilTraderApp")) {
+          cleanUa = cleanUa + " OptionTamilTraderApp/1.0";
+        }
+        settings.setUserAgentString(cleanUa);
       }
       settings.setDomStorageEnabled(true);
       settings.setJavaScriptCanOpenWindowsAutomatically(true);
@@ -136,6 +140,26 @@ public class MainActivity extends BridgeActivity {
       + "<button onclick=\"window.location.replace('" + APP_URL + "')\">Retry Connection</button>"
       + "</div></body></html>";
     view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    Uri data = intent != null ? intent.getData() : null;
+    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+    if (data != null && webView != null) {
+      String query = data.getEncodedQuery();
+      String fragment = data.getEncodedFragment();
+      String target = APP_URL + "/";
+      if (query != null && !query.isEmpty()) {
+        target += "?" + query;
+      }
+      if (fragment != null && !fragment.isEmpty()) {
+        target += "#" + fragment;
+      }
+      webView.loadUrl(target);
+    }
   }
 
   @Override
