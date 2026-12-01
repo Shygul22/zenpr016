@@ -234,13 +234,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, nextSession) => {
-        if (!isMounted) return;
+        if (!isMounted || event === "INITIAL_SESSION") return;
         setSession(nextSession);
         if (nextSession) {
           await resolveGoogleSessionProfile(nextSession);
           setLoading(false);
         } else if (event === "SIGNED_OUT") {
           localStorage.removeItem("custom_user");
+          removeEncryptedItem("auth_cache");
           await syncProfile(null);
           setLoading(false);
         }

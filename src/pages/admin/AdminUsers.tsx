@@ -87,8 +87,6 @@ const AdminUsers = () => {
   const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editStatus, setEditStatus] = useState("approved");
-  const [editPassword, setEditPassword] = useState("");
-  const [showEditPassword, setShowEditPassword] = useState(false);
 
   // Check if opened via query param ?action=manual-access
   useEffect(() => {
@@ -197,8 +195,6 @@ const AdminUsers = () => {
     setEditEmail(profile.email || "");
     setEditPhone(profile.phone || "");
     setEditStatus(profile.status || "approved");
-    setEditPassword(profile.password || "");
-    setShowEditPassword(false);
     setEditUserOpen(true);
   };
 
@@ -216,7 +212,6 @@ const AdminUsers = () => {
         email: editEmail.trim().toLowerCase(),
         phone: editPhone.trim() || null,
         status: editStatus,
-        password: editPassword,
       };
 
       const { error } = await supabase
@@ -435,28 +430,6 @@ const AdminUsers = () => {
     }
   };
 
-  const handleToggleAdmin = async (userId: string, isCurrentlyAdmin: boolean) => {
-    if (userId === currentUser?.id) {
-      toast.error("You cannot change your own admin status.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    const { error } = await supabase.rpc("toggle_admin_role", {
-      target_user_id: userId,
-      make_admin: !isCurrentlyAdmin,
-    });
-
-    setIsSubmitting(false);
-
-    if (error) {
-      toast.error(error.message);
-    } else {
-      toast.success(isCurrentlyAdmin ? "Admin access revoked" : "Admin access granted");
-      refetchAdmins();
-    }
-  };
-
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "approved":
@@ -668,31 +641,6 @@ const AdminUsers = () => {
                             onClick={() => setRejectingUserId(profile.id)}
                           >
                             <XCircle className="h-3.5 w-3.5" /> Reject
-                          </Button>
-                        )}
-                        {profile.status === "approved" && profile.id !== currentUser?.id && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className={`h-8 gap-1 rounded-lg text-xs ${
-                              adminUserIds?.includes(profile.id)
-                                ? "border-amber-200 hover:bg-amber-50 text-amber-600"
-                                : "border-slate-200 hover:bg-slate-50 text-slate-600"
-                            }`}
-                            onClick={() =>
-                              handleToggleAdmin(profile.id, adminUserIds?.includes(profile.id) || false)
-                            }
-                            disabled={isSubmitting}
-                          >
-                            {adminUserIds?.includes(profile.id) ? (
-                              <>
-                                <ShieldAlert className="h-3.5 w-3.5" /> Revoke Admin
-                              </>
-                            ) : (
-                              <>
-                                <ShieldCheck className="h-3.5 w-3.5" /> Make Admin
-                              </>
-                            )}
                           </Button>
                         )}
                       </div>
@@ -1037,53 +985,6 @@ const AdminUsers = () => {
                     <SelectItem value="rejected">Rejected</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-
-              {/* Password Section */}
-              <div className="pt-2 border-t border-border/50 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <KeyRound className="h-4 w-4 text-[#F37021]" />
-                    <Label className="text-xs font-semibold text-foreground">
-                      Student Password
-                    </Label>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const randomPass = "OTT@" + Math.floor(1000 + Math.random() * 9000);
-                      setEditPassword(randomPass);
-                      setShowEditPassword(true);
-                      toast.info(`Generated password: ${randomPass}`);
-                    }}
-                    className="text-[11px] text-[#F37021] hover:underline flex items-center gap-1 font-medium"
-                  >
-                    <RefreshCw className="h-3 w-3" />
-                    <span>Generate Random</span>
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <Input
-                    type={showEditPassword ? "text" : "password"}
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="pr-10 rounded-xl h-10 font-mono text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowEditPassword(!showEditPassword)}
-                    className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
-                  >
-                    {showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  You can directly change or view this student's login password. They can use this password to sign in immediately.
-                </p>
               </div>
             </div>
 

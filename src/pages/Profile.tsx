@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { getEncryptedItem, setEncryptedItem } from "@/lib/secureStorage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +61,15 @@ const Profile = () => {
     } else {
       if (updatedProfile) {
         localStorage.setItem("custom_user", JSON.stringify(updatedProfile));
+        const cached = await getEncryptedItem<{
+          user: unknown;
+          isAdmin: boolean;
+          status: string | null;
+          rejectionReason: string | null;
+        }>("auth_cache");
+        if (cached) {
+          await setEncryptedItem("auth_cache", { ...cached, user: updatedProfile });
+        }
       }
       toast.success("Profile updated successfully");
       queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
