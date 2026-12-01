@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 const MyCourses = () => {
   const { user } = useAuth();
 
-  const { data: enrolledCourses, isLoading } = useQuery({
+  const { data: enrolledCourses, isLoading, isError, refetch } = useQuery({
     queryKey: ["my-courses", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -83,6 +83,12 @@ const MyCourses = () => {
             {[1, 2].map((i) => (
               <div key={i} className="aspect-[4/3] animate-pulse rounded-lg bg-muted" />
             ))}
+          </div>
+        ) : isError ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
+            <h2 className="text-xl font-semibold">Unable to load your courses</h2>
+            <p className="text-sm text-muted-foreground">Please check your connection and try again.</p>
+            <Button onClick={() => refetch()}>Retry</Button>
           </div>
         ) : !enrolledCourses?.length ? (
           <div className="flex flex-col items-center justify-center py-20 text-center">

@@ -68,7 +68,7 @@ const Dashboard = () => {
     },
   });
 
-  const { data: enrolledCourses, isLoading } = useQuery({
+  const { data: enrolledCourses, isLoading, isError, refetch } = useQuery({
     queryKey: ["my-courses-dashboard", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -165,6 +165,12 @@ const Dashboard = () => {
               {[1, 2].map((i) => (
                 <div key={i} className="aspect-[4/3] animate-pulse rounded-2xl glass-card bg-muted/40" />
               ))}
+            </div>
+          ) : isError ? (
+            <div className="glass-card rounded-3xl flex flex-col items-center justify-center py-14 px-6 border border-white/40 dark:border-white/10 text-center shadow-lg space-y-3">
+              <h3 className="text-xl font-bold font-serif">Unable to load courses</h3>
+              <p className="text-muted-foreground text-sm">Please check your connection and try again.</p>
+              <Button onClick={() => refetch()}>Retry</Button>
             </div>
           ) : !enrolledCourses?.length ? (
             <div className="glass-card rounded-3xl flex flex-col items-center justify-center py-14 px-6 border border-white/40 dark:border-white/10 text-center shadow-lg">
