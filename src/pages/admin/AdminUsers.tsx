@@ -384,6 +384,7 @@ const AdminUsers = () => {
     } else {
       toast.success("User approved");
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-user-count"] });
     }
   };
 
@@ -407,6 +408,7 @@ const AdminUsers = () => {
     } else {
       toast.success(`${pendingUsers.length} users approved`);
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-user-count"] });
     }
     setIsSubmitting(false);
   };
@@ -443,6 +445,7 @@ const AdminUsers = () => {
       setRejectingUserId(null);
       setRejectionReason("");
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-user-count"] });
     }
   };
 

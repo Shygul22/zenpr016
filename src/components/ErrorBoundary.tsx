@@ -21,6 +21,17 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+    // Auto-reload once if a lazy-loaded route chunk fails after a new deployment
+    const msg = error?.message || "";
+    if (
+      (msg.includes("Failed to fetch dynamically imported module") ||
+        msg.includes("Importing a module script failed")) &&
+      !sessionStorage.getItem("ott_chunk_reloaded")
+    ) {
+      sessionStorage.setItem("ott_chunk_reloaded", "1");
+      window.location.reload();
+      return;
+    }
     captureError(error, { componentStack: errorInfo.componentStack });
   }
 

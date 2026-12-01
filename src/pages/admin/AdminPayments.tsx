@@ -292,6 +292,73 @@ const AdminPayments = () => {
     },
   });
 
+  const [refundingId, setRefundingId] = useState<string | null>(null);
+
+  const handleRefundPayment = async (payment: {
+    id: string;
+    user_id: string;
+    course_id: string | null;
+    amount: number;
+    payment_method: string;
+  }) => {
+    if (!confirm(`Process refund of ₹${Number(payment.amount).toLocaleString()}?`)) return;
+    setRefundingId(payment.id);
+    try {
+      const match = payment.payment_method?.match(/pay_[A-Za-z0-9]+/);
+      let msg = "Payment marked refunded.";
+
+      if (match) {
+        const resp = await fetch("/api/razorpay-refund", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            paymentId: match[0],
+            amountPaise: Math.round(Number(payment.amount) * 100),
+          }),
+        });
+        const result = (await resp.json()) as {
+          refunded?: boolean;
+          razorpayRefundId?: string;
+          manualRequired?: boolean;
+          error?: string;
+        };
+        if (result.refunded) {
+          msg = `Razorpay refund processed (${result.razorpayRefundId}).`;
+        } else if (result.manualRequired) {
+          msg = "Marked refunded in DB (set RAZORPAY_KEY_SECRET in Vercel for automatic Razorpay refunds).";
+        } else if (result.error) {
+          throw new Error(result.error);
+        }
+      }
+
+      const { error: updateErr } = await supabase
+        .from("payments")
+        .update({ status: "refunded" })
+        .eq("id", payment.id);
+      if (updateErr) throw updateErr;
+
+      if (payment.course_id) {
+        await supabase
+          .from("enrollments")
+          .delete()
+          .match({ user_id: payment.user_id, course_id: payment.course_id });
+      }
+
+      toast.success(msg);
+      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["user-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["user-completed-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard"] });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to process refund");
+    } finally {
+      setRefundingId(null);
+    }
+  };
+
   const handleSaveRecord = async () => {
     if (!form.user_id) {
       toast.error("Please select a user");
@@ -451,6 +518,7 @@ const AdminPayments = () => {
                     <TableHead>Status</TableHead>
                     <TableHead className="hidden md:table-cell">Date</TableHead>
                     <TableHead className="hidden md:table-cell">Method</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -500,12 +568,25 @@ const AdminPayments = () => {
                             <span className="uppercase tracking-wider">{payment.payment_method}</span>
                           )}
                         </TableCell>
+                        <TableCell className="text-right">
+                          {payment.status === "completed" && Number(payment.amount) > 0 && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                              onClick={() => handleRefundPayment(payment)}
+                              disabled={refundingId === payment.id}
+                            >
+                              {refundingId === payment.id ? "Refunding..." : "Refund"}
+                            </Button>
+                          )}
+                        </TableCell>
                       </TableRow>
                     );
                   })}
                   {payments?.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                         No payment records found
                       </TableCell>
                     </TableRow>

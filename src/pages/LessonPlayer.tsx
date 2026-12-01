@@ -108,6 +108,8 @@ const LessonPlayer = () => {
 
   const { data: course, isLoading: isCourseLoading } = useQuery({
     queryKey: ["course", courseId],
+    enabled: !!courseId,
+    initialData: () => queryClient.getQueryData(["course", courseId]),
     queryFn: async () => {
       const { data, error } = await supabase.from("courses").select("*").eq("id", courseId!).single();
       if (error) throw error;
@@ -117,7 +119,8 @@ const LessonPlayer = () => {
 
   const { data: enrollment, isLoading: isEnrollmentLoading } = useQuery({
     queryKey: ["enrollment", courseId, user?.id],
-    enabled: !!user,
+    enabled: !!user && !!courseId,
+    initialData: () => queryClient.getQueryData(["enrollment", courseId, user?.id]),
     queryFn: async () => {
       const { data } = await supabase
         .from("enrollments")
@@ -131,6 +134,8 @@ const LessonPlayer = () => {
 
   const { data: lessons, isLoading: isLessonsLoading } = useQuery({
     queryKey: ["lessons", courseId],
+    enabled: !!courseId,
+    initialData: () => queryClient.getQueryData(["lessons", courseId]),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("lessons")
@@ -175,6 +180,7 @@ const LessonPlayer = () => {
       queryClient.invalidateQueries({ queryKey: ["lesson-progress"] });
       queryClient.invalidateQueries({ queryKey: ["course-progress"] });
       queryClient.invalidateQueries({ queryKey: ["all-progress"] });
+      queryClient.invalidateQueries({ queryKey: ["gamification"] });
       toast.success("Lesson completed!");
       if (nextLesson) {
         navigate(`/courses/${courseId}/learn/${nextLesson.id}`);

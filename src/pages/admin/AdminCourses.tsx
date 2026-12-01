@@ -141,6 +141,7 @@ const AdminCourses = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-course-count"] });
       queryClient.invalidateQueries({ queryKey: ["courses"] });
       toast.success(editing ? "Course updated" : "Course created");
       setDialogOpen(false);
@@ -156,6 +157,7 @@ const AdminCourses = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-course-count"] });
       queryClient.invalidateQueries({ queryKey: ["courses"] });
       toast.success("Course deleted");
     },

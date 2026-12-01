@@ -111,28 +111,40 @@ const AdminSupport = () => {
 
       let razorpayMessage = "";
 
-      // If approving a refund request (and not already approved), process Razorpay refund, mark payment refunded, and revoke enrollment
-      if (
-        activeRequest.type === "refund" &&
-        replyStatus === "approved" &&
-        activeRequest.status !== "approved"
-      ) {
-        if (activeRequest.payment_id) {
+      // If approving a refund request, process Razorpay refund (if not already refunded), mark payment refunded, and revoke enrollment
+      if (activeRequest.type === "refund" && replyStatus === "approved") {
+        let targetPaymentId = activeRequest.payment_id;
+
+        // Fallback: find the student's completed payment if payment_id wasn't linked on the request
+        if (!targetPaymentId && activeRequest.course_id) {
+          const { data: fallbackPayment } = await supabase
+            .from("payments")
+            .select("id")
+            .eq("user_id", activeRequest.user_id)
+            .eq("course_id", activeRequest.course_id)
+            .eq("status", "completed")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          targetPaymentId = fallbackPayment?.id || null;
+        }
+
+        if (targetPaymentId) {
           const { data: paymentRow } = await supabase
             .from("payments")
             .select("id, amount, payment_method, status")
-            .eq("id", activeRequest.payment_id)
+            .eq("id", targetPaymentId)
             .maybeSingle();
 
-          const match = paymentRow?.payment_method?.match(/pay_[A-Za-z0-9]+/);
-          if (match && paymentRow?.status !== "refunded") {
-            try {
+          if (paymentRow && paymentRow.status !== "refunded") {
+            const match = paymentRow.payment_method?.match(/pay_[A-Za-z0-9]+/);
+            if (match) {
               const resp = await fetch("/api/razorpay-refund", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   paymentId: match[0],
-                  amountPaise: Math.round(Number(paymentRow?.amount || activeRequest.amount || 0) * 100),
+                  amountPaise: Math.round(Number(paymentRow.amount || activeRequest.amount || 0) * 100),
                 }),
               });
               const result = (await resp.json()) as {
@@ -144,21 +156,17 @@ const AdminSupport = () => {
               if (result.refunded) {
                 razorpayMessage = `Razorpay refund processed (${result.razorpayRefundId}).`;
               } else if (result.manualRequired) {
-                razorpayMessage = "Marked refunded in DB (add RAZORPAY_KEY_SECRET in Vercel for automatic Razorpay API refunds).";
+                razorpayMessage = "Marked refunded in DB. Add RAZORPAY_KEY_SECRET in Vercel for automatic Razorpay refunds.";
               } else if (result.error) {
                 throw new Error(result.error);
               }
-            } catch (err: unknown) {
-              if (err instanceof Error && !err.message.includes("Unexpected token")) {
-                throw err;
-              }
             }
-          }
 
-          await supabase
-            .from("payments")
-            .update({ status: "refunded" })
-            .eq("id", activeRequest.payment_id);
+            await supabase
+              .from("payments")
+              .update({ status: "refunded" })
+              .eq("id", targetPaymentId);
+          }
         }
 
         if (activeRequest.course_id) {

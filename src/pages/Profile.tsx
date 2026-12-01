@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { getEncryptedItem, resetStorageSection, setEncryptedItem, StorageSection } from "@/lib/secureStorage";
+import { getEncryptedItem, setEncryptedItem } from "@/lib/secureStorage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { format } from "date-fns";
 import { User, Mail, Calendar, ShieldCheck, Phone } from "lucide-react";
 
 const Profile = () => {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, refreshProfile } = useAuth();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -72,6 +72,7 @@ const Profile = () => {
         }
       }
       toast.success("Profile updated successfully");
+      await refreshProfile();
       queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
     }
   };
@@ -246,43 +247,6 @@ const Profile = () => {
                 {isUpdating ? "Saving..." : "Save Changes"}
               </Button>
             </CardFooter>
-          </Card>
-
-          {/* Local Storage Section Reset */}
-          <Card className="border-none shadow-lg">
-            <CardHeader>
-              <CardTitle className="text-lg font-serif">Local Storage & Cache</CardTitle>
-              <CardDescription>
-                Reset individual local storage sections if you experience stale data or playback issues.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-2.5 sm:grid-cols-2">
-              {(
-                [
-                  { section: "video_resume", label: "Reset Video Resume Times" },
-                  { section: "rate_limits", label: "Reset Login Rate Limits" },
-                  { section: "auth", label: "Reset Auth Cache & Sign Out" },
-                  { section: "all", label: "Reset All Local Storage" },
-                ] as { section: StorageSection; label: string }[]
-              ).map(({ section, label }) => (
-                <Button
-                  key={section}
-                  type="button"
-                  variant={section === "all" ? "destructive" : "outline"}
-                  size="sm"
-                  onClick={() => {
-                    const count = resetStorageSection(section);
-                    queryClient.clear();
-                    toast.success(`${label} (${count} ${count === 1 ? "item" : "items"} cleared)`);
-                    if (section === "auth" || section === "all") {
-                      window.location.href = "/login";
-                    }
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
-            </CardContent>
           </Card>
         </div>
       </main>

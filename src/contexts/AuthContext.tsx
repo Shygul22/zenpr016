@@ -29,6 +29,7 @@ type AuthContextType = {
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (name: string, email: string, password: string, phone?: string) => Promise<AuthResult>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
+  refreshProfile: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -42,6 +43,7 @@ const AuthContext = createContext<AuthContextType>({
   signIn: async () => ({ data: null, error: new Error("Not implemented") }),
   signUp: async () => ({ data: null, error: new Error("Not implemented") }),
   signInWithGoogle: async () => ({ error: new Error("Not implemented") }),
+  refreshProfile: async () => { },
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -174,7 +176,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       localStorage.setItem("custom_user", JSON.stringify(newProfile));
       await syncProfile(newProfile);
     }
-  }, [syncProfile]);
+  }, [syncProfile, queryClient]);
 
   useEffect(() => {
     let isMounted = true;
@@ -387,8 +389,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
 
+  const refreshProfile = useCallback(async () => {
+    if (!user?.id) return;
+    const { data: latest } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (latest) {
+      localStorage.setItem("custom_user", JSON.stringify(latest));
+      await syncProfile(latest);
+    }
+  }, [user?.id, syncProfile]);
+
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, status, rejectionReason, loading, signOut, signIn, signUp, signInWithGoogle }}>
+    <AuthContext.Provider value={{ session, user, isAdmin, status, rejectionReason, loading, signOut, signIn, signUp, signInWithGoogle, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

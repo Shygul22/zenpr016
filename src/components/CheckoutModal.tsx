@@ -262,8 +262,77 @@ export const CheckoutModal = ({
 
     // Razorpay Paid Checkout
     setIsProcessingPayment(true);
-    // Hide Radix Dialog while Razorpay iframe is open so focus-trap & pointer-events don't block payment
     setIsRazorpayOpen(true);
+
+    const finalizeEnrollment = async (razorpayPaymentId: string, paidAmount: number) => {
+      const paymentMethodStr = appliedCoupon
+        ? `Razorpay (${razorpayPaymentId}) [Coupon: ${appliedCoupon.code}]`
+        : `Razorpay (${razorpayPaymentId})`;
+
+      // Retry enrollment up to 3 times if transient network failure occurs
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const [{ error: paymentError }, { data: enrollmentRow, error: enrollError }] = await Promise.all([
+            supabase.from("payments").insert({
+              user_id: user.id,
+              course_id: course.id,
+              amount: paidAmount,
+              status: "completed",
+              payment_method: paymentMethodStr,
+            }),
+            supabase
+              .from("enrollments")
+              .upsert(
+                { user_id: user.id, course_id: course.id },
+                { onConflict: "user_id,course_id" }
+              )
+              .select()
+              .maybeSingle(),
+          ]);
+
+          if (paymentError) {
+            console.error("Payment recording error:", paymentError);
+          }
+          if (enrollError) throw enrollError;
+
+          if (enrollmentRow) {
+            queryClient.setQueryData(["enrollment", course.id, user.id], enrollmentRow);
+          }
+          localStorage.removeItem("ott_pending_checkout");
+
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["user-completed-payments", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["all-progress", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["admin-payments"] }),
+            queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] }),
+            queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] }),
+          ]);
+
+          toast.success(`🎉 Payment Successful! Welcome to ${course.title}.`);
+          onClose();
+          if (firstLessonId) {
+            navigate(`/courses/${course.id}/learn/${firstLessonId}`);
+          }
+          return;
+        } catch (err) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      }
+      throw lastErr;
+    };
+
+    localStorage.setItem(
+      "ott_pending_checkout",
+      JSON.stringify({ userId: user.id, courseId: course.id, amount: finalTotal, startedAt: Date.now() })
+    );
+
     try {
       await openRazorpayCheckout({
         amount: Math.round(finalTotal * 100), // in paise
@@ -285,65 +354,10 @@ export const CheckoutModal = ({
         handler: async (response) => {
           setIsRazorpayOpen(false);
           try {
-            // 1. Record payment & enroll student in parallel for instant access
-            const paymentMethodStr = appliedCoupon
-              ? `Razorpay (${response.razorpay_payment_id}) [Coupon: ${appliedCoupon.code}]`
-              : `Razorpay (${response.razorpay_payment_id})`;
-
-            const [{ error: paymentError }, { data: enrollmentRow, error: enrollError }] = await Promise.all([
-              supabase.from("payments").insert({
-                user_id: user.id,
-                course_id: course.id,
-                amount: finalTotal,
-                status: "completed",
-                payment_method: paymentMethodStr,
-              }),
-              supabase
-                .from("enrollments")
-                .upsert(
-                  {
-                    user_id: user.id,
-                    course_id: course.id,
-                  },
-                  { onConflict: "user_id,course_id" }
-                )
-                .select()
-                .maybeSingle(),
-            ]);
-
-            if (paymentError) {
-              console.error("Payment recording error:", paymentError);
-            }
-            if (enrollError) throw enrollError;
-
-            // 2. Seed enrollment cache immediately so LessonPlayer never flashes Access Denied
-            if (enrollmentRow) {
-              queryClient.setQueryData(["enrollment", course.id, user.id], enrollmentRow);
-            }
-
-            // 3. Invalidate all related caches (including My Courses & Refunds)
-            await Promise.all([
-              queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["user-completed-payments", user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["all-progress", user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] }),
-              queryClient.invalidateQueries({ queryKey: ["admin-payments"] }),
-              queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] }),
-              queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] }),
-            ]);
-
-            toast.success(`🎉 Payment Successful! Welcome to ${course.title}.`);
-            onClose();
-
-            if (firstLessonId) {
-              navigate(`/courses/${course.id}/learn/${firstLessonId}`);
-            }
+            await finalizeEnrollment(response.razorpay_payment_id, finalTotal);
           } catch (err: unknown) {
             console.error("Payment finalize error:", err);
-            toast.error("Payment received, but error recording access. Contact support.");
+            toast.error("Payment received, but error recording access. Tap 'Verify Payment' on the course page.");
           } finally {
             setIsProcessingPayment(false);
           }
@@ -354,9 +368,29 @@ export const CheckoutModal = ({
           toast.error(err?.description || "Payment was cancelled or failed.");
         },
         modal: {
-          ondismiss: () => {
+          ondismiss: async () => {
             setIsRazorpayOpen(false);
-            setIsProcessingPayment(false);
+            // If user exited mid-flow after UPI/bank deducted amount, verify with Razorpay API
+            try {
+              const resp = await fetch("/api/razorpay-verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  email: user.email,
+                  courseId: course.id,
+                  userId: user.id,
+                }),
+              });
+              const data = (await resp.json()) as { verified?: boolean; paymentId?: string; amountInr?: number };
+              if (data.verified && data.paymentId) {
+                await finalizeEnrollment(data.paymentId, data.amountInr ?? finalTotal);
+                return;
+              }
+            } catch {
+              // Ignore if offline or local dev without API route
+            } finally {
+              setIsProcessingPayment(false);
+            }
           },
         },
       });

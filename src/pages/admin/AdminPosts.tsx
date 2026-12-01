@@ -183,6 +183,7 @@ export const AdminPosts = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-posts"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-posts-count"] });
       queryClient.invalidateQueries({ queryKey: ["home-posts"] });
       toast.success(editingPost ? "Post updated successfully!" : "Post published successfully!");
       setDialogOpen(false);
@@ -202,6 +203,7 @@ export const AdminPosts = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-posts"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-posts-count"] });
       queryClient.invalidateQueries({ queryKey: ["home-posts"] });
       toast.success("Post status updated");
     },
@@ -217,6 +219,7 @@ export const AdminPosts = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-posts"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-posts-count"] });
       queryClient.invalidateQueries({ queryKey: ["home-posts"] });
       toast.success("Post deleted");
     },

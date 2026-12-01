@@ -23,6 +23,10 @@ const CourseDetail = () => {
   const { data: course, isLoading, isError, refetch } = useQuery({
     queryKey: ["course", id],
     enabled: !!id,
+    initialData: () => {
+      const cachedCourses = queryClient.getQueryData<Array<{ id: string }>>(["courses"]);
+      return cachedCourses?.find((c) => c.id === id) as never;
+    },
     queryFn: async () => {
       const { data, error } = await supabase.from("courses").select("*").eq("id", id!).single();
       if (error) throw error;
@@ -281,6 +285,77 @@ const CourseDetail = () => {
     ? (progressData.completed / progressData.total) * 100
     : 0;
 
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+
+  const handleVerifyAndRestoreAccess = async () => {
+    if (!user || !course) return;
+    setIsVerifyingPayment(true);
+    try {
+      // 1. Check if a completed payment already exists in Supabase
+      const { data: existingPayment } = await supabase
+        .from("payments")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("course_id", course.id)
+        .eq("status", "completed")
+        .maybeSingle();
+
+      if (existingPayment) {
+        await supabase
+          .from("enrollments")
+          .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" });
+        await queryClient.invalidateQueries({ queryKey: ["enrollment", id, user.id] });
+        await queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] });
+        toast.success("Course access restored!");
+        return;
+      }
+
+      // 2. Check Razorpay API for captured payment if user exited mid-checkout
+      const resp = await fetch("/api/razorpay-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: user.email,
+          courseId: course.id,
+          userId: user.id,
+        }),
+      });
+      const result = (await resp.json()) as {
+        verified?: boolean;
+        paymentId?: string;
+        amountInr?: number;
+        secretMissing?: boolean;
+      };
+
+      if (result.verified && result.paymentId) {
+        await Promise.all([
+          supabase.from("payments").insert({
+            user_id: user.id,
+            course_id: course.id,
+            amount: result.amountInr ?? Number(course.price || 0),
+            status: "completed",
+            payment_method: `Razorpay (${result.paymentId})`,
+          }),
+          supabase
+            .from("enrollments")
+            .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" }),
+        ]);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["enrollment", id, user.id] }),
+          queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
+          queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
+        ]);
+        toast.success("Payment verified and course unlocked!");
+      } else {
+        toast.info("No completed payment found yet. If amount was deducted, please submit a ticket in Support & Refunds.");
+      }
+    } catch {
+      toast.error("Unable to verify payment right now. Please try again or contact support.");
+    } finally {
+      setIsVerifyingPayment(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen">
@@ -430,15 +505,27 @@ const CourseDetail = () => {
               ) : user ? (
                 /* 2. Logged-in students: Razorpay Instant Purchase or Free Enroll */
                 Number(course.price) > 0 ? (
-                  <Button
-                    variant="secondary"
-                    className="w-full h-12 rounded-xl text-base font-bold shadow-lg shadow-orange-500/25 active:scale-[0.98] transition-all"
-                    size="lg"
-                    onClick={() => setCheckoutOpen(true)}
-                  >
-                    <CreditCard className="mr-2 h-5 w-5" />
-                    {`Enroll Now • ₹${Number(course.price).toLocaleString()}`}
-                  </Button>
+                  <div className="space-y-2.5">
+                    <Button
+                      variant="secondary"
+                      className="w-full h-12 rounded-xl text-base font-bold shadow-lg shadow-orange-500/25 active:scale-[0.98] transition-all"
+                      size="lg"
+                      onClick={() => setCheckoutOpen(true)}
+                    >
+                      <CreditCard className="mr-2 h-5 w-5" />
+                      {`Enroll Now • ₹${Number(course.price).toLocaleString()}`}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="w-full text-xs text-muted-foreground hover:text-primary"
+                      onClick={handleVerifyAndRestoreAccess}
+                      disabled={isVerifyingPayment}
+                    >
+                      {isVerifyingPayment ? "Verifying payment..." : "Already paid / amount deducted? Verify & Unlock"}
+                    </Button>
+                  </div>
                 ) : (
                   <Button
                     variant="secondary"
