@@ -56,20 +56,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   const checkAdmin = useCallback(async (profile: UserProfile) => {
-    // Check admin status via their profile roles in user_roles table
-    const { data: roles } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", profile.id);
+    // Run role and profile status lookups in parallel for faster auth sync
+    const [{ data: roles }, { data: profileData }] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", profile.id),
+      supabase.from("profiles").select("status, rejection_reason").eq("id", profile.id).maybeSingle(),
+    ]);
 
     const isUserAdmin = !!roles?.some(r => r.role === 'admin');
     setIsAdmin(isUserAdmin);
-
-    const { data: profileData } = await supabase
-      .from("profiles")
-      .select("status, rejection_reason")
-      .eq("id", profile.id)
-      .maybeSingle();
 
     const resolvedStatus = profileData
       ? (isUserAdmin ? "approved" : (profileData.status || "pending"))

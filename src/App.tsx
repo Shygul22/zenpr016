@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -8,30 +9,36 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Preloader } from "@/components/Preloader";
 import { NetworkStatus } from "@/components/NetworkStatus";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import Index from "./pages/Index";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import CourseDetail from "./pages/CourseDetail";
 import { MainLayout } from "./components/MainLayout";
-import LessonPlayer from "./pages/LessonPlayer";
-import MyCourses from "./pages/MyCourses";
-import Dashboard from "./pages/Dashboard";
-import AdminDashboard from "./pages/admin/AdminDashboard";
 
-import AdminCourses from "./pages/admin/AdminCourses";
-import AdminLessons from "./pages/admin/AdminLessons";
-import AdminUsers from "./pages/admin/AdminUsers";
-import AdminPayments from "./pages/admin/AdminPayments";
-import AdminPosts from "./pages/admin/AdminPosts";
-import AdminRequests from "./pages/admin/AdminRequests";
-import AdminSupport from "./pages/admin/AdminSupport";
-import ApprovalStatus from "./pages/ApprovalStatus";
-import Profile from "./pages/Profile";
-import Fees from "./pages/Fees";
-import SupportRequests from "./pages/SupportRequests";
-import NotFound from "./pages/NotFound";
+const Index = lazy(() => import("./pages/Index"));
+const Login = lazy(() => import("./pages/Login"));
+const Signup = lazy(() => import("./pages/Signup"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const CourseDetail = lazy(() => import("./pages/CourseDetail"));
+const LessonPlayer = lazy(() => import("./pages/LessonPlayer"));
+const MyCourses = lazy(() => import("./pages/MyCourses"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminCourses = lazy(() => import("./pages/admin/AdminCourses"));
+const AdminLessons = lazy(() => import("./pages/admin/AdminLessons"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
+const AdminPosts = lazy(() => import("./pages/admin/AdminPosts"));
+const AdminRequests = lazy(() => import("./pages/admin/AdminRequests"));
+const AdminSupport = lazy(() => import("./pages/admin/AdminSupport"));
+const ApprovalStatus = lazy(() => import("./pages/ApprovalStatus"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Fees = lazy(() => import("./pages/Fees"));
+const SupportRequests = lazy(() => import("./pages/SupportRequests"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+const PageFallback = () => (
+  <div className="flex min-h-screen items-center justify-center">
+    <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+  </div>
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,7 +62,8 @@ const App = () => (
       <Sonner />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthProvider>
-          <Routes>
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
             <Route path="/" element={<MainLayout><Index /></MainLayout>} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
@@ -106,7 +114,8 @@ const App = () => (
             } />
             <Route path="/approval-status" element={<MainLayout><ApprovalStatus /></MainLayout>} />
             <Route path="*" element={<NotFound />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
