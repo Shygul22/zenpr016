@@ -74,18 +74,12 @@ const Dashboard = () => {
     queryFn: async () => {
       const { data: enrollments, error } = await supabase
         .from("enrollments")
-        .select("course_id")
+        .select("course_id, courses (*)")
         .eq("user_id", user!.id);
       if (error) throw error;
-      if (!enrollments.length) return [];
-
-      const courseIds = enrollments.map((e) => e.course_id);
-      const { data: courses } = await supabase
-        .from("courses")
-        .select("*")
-        .in("id", courseIds);
-
-      return courses || [];
+      return (enrollments || [])
+        .map((e) => e.courses)
+        .filter((c): c is NonNullable<typeof c> => Boolean(c));
     },
   });
 
@@ -99,15 +93,23 @@ const Dashboard = () => {
     },
   });
 
+  const enrolledIds = enrolledCourses?.map((c) => c.id) || [];
+
   const { data: progressMap } = useQuery({
-    queryKey: ["all-progress", user?.id],
-    enabled: !!user,
+    queryKey: ["all-progress", user?.id, enrolledIds.join(",")],
+    enabled: !!user && enrolledIds.length > 0,
     queryFn: async () => {
-      const { data: progress } = await supabase
-        .from("lesson_progress")
-        .select("lesson_id, completed")
-        .eq("user_id", user!.id);
-      const { data: lessons } = await supabase.from("lessons").select("id, course_id");
+      const [{ data: progress }, { data: lessons }] = await Promise.all([
+        supabase
+          .from("lesson_progress")
+          .select("lesson_id, completed")
+          .eq("user_id", user!.id)
+          .eq("completed", true),
+        supabase
+          .from("lessons")
+          .select("id, course_id")
+          .in("course_id", enrolledIds),
+      ]);
 
       const lessonToCourse: Record<string, string> = {};
       lessons?.forEach((l) => (lessonToCourse[l.id] = l.course_id));

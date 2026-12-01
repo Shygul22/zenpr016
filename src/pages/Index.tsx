@@ -53,15 +53,18 @@ const Index = () => {
     queryKey: ["all-progress", user?.id],
     enabled: !!user && !!enrollments?.length,
     queryFn: async () => {
-      const { data: progress, error } = await supabase
-        .from("lesson_progress")
-        .select("lesson_id, completed")
-        .eq("user_id", user!.id);
+      const [{ data: progress, error }, { data: lessons }] = await Promise.all([
+        supabase
+          .from("lesson_progress")
+          .select("lesson_id, completed")
+          .eq("user_id", user!.id)
+          .eq("completed", true),
+        supabase
+          .from("lessons")
+          .select("id, course_id")
+          .in("course_id", enrollments!),
+      ]);
       if (error) throw error;
-
-      const { data: lessons } = await supabase
-        .from("lessons")
-        .select("id, course_id");
 
       const lessonToCourse: Record<string, string> = {};
       lessons?.forEach((l) => (lessonToCourse[l.id] = l.course_id));

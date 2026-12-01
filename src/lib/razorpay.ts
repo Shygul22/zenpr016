@@ -85,17 +85,30 @@ export const openRazorpayCheckout = async (options: RazorpayOptions): Promise<vo
     import.meta.env.VITE_RAZORPAY_KEY_ID ||
     "rzp_live_Tw5PL37EvvumV3";
 
-  const rzpOptions = {
+  const resolveRazorpayImage = (img?: string): string | undefined => {
+    if (!img || img.startsWith("data:")) return undefined;
+    if (img.startsWith("https://")) return img;
+    if (img.startsWith("/") && typeof window !== "undefined" && window.location.protocol === "https:") {
+      return `${window.location.origin}${img}`;
+    }
+    return undefined;
+  };
+
+  const sanitizedContact = (options.prefill?.contact || "").replace(/[^\d+]/g, "");
+  const resolvedImage = resolveRazorpayImage(options.image || "/logo.jpeg");
+
+  const rzpOptions: Record<string, unknown> = {
     key: razorpayKey,
     amount: options.amount,
     currency: options.currency || "INR",
     name: options.name || "Option Tamil Trader",
     description: options.description || "Course Enrollment",
-    image: options.image || "/logo.jpeg",
+    ...(resolvedImage ? { image: resolvedImage } : {}),
+    ...(options.order_id ? { order_id: options.order_id } : {}),
     prefill: {
       name: options.prefill?.name || "",
       email: options.prefill?.email || "",
-      contact: options.prefill?.contact || "",
+      contact: sanitizedContact,
     },
     notes: options.notes || {},
     theme: {

@@ -48,6 +48,7 @@ export const CheckoutModal = ({
   } | null>(null);
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [isRazorpayOpen, setIsRazorpayOpen] = useState(false);
 
   // Mandatory Terms Acceptance Checkbox
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -98,6 +99,7 @@ export const CheckoutModal = ({
       setAppliedCoupon(null);
       setAcceptedTerms(false);
       setIsProcessingPayment(false);
+      setIsRazorpayOpen(false);
     }
   }, [isOpen, course.id]);
 
@@ -257,6 +259,8 @@ export const CheckoutModal = ({
 
     // Razorpay Paid Checkout
     setIsProcessingPayment(true);
+    // Hide Radix Dialog while Razorpay iframe is open so focus-trap & pointer-events don't block payment
+    setIsRazorpayOpen(true);
     try {
       await openRazorpayCheckout({
         amount: Math.round(finalTotal * 100), // in paise
@@ -276,6 +280,7 @@ export const CheckoutModal = ({
           additional_fee: effectiveAdditionalFee.toString(),
         },
         handler: async (response) => {
+          setIsRazorpayOpen(false);
           try {
             // 1. Record payment in Supabase
             const paymentMethodStr = appliedCoupon
@@ -324,16 +329,19 @@ export const CheckoutModal = ({
           }
         },
         onError: (err) => {
+          setIsRazorpayOpen(false);
           setIsProcessingPayment(false);
           toast.error(err?.description || "Payment was cancelled or failed.");
         },
         modal: {
           ondismiss: () => {
+            setIsRazorpayOpen(false);
             setIsProcessingPayment(false);
           },
         },
       });
     } catch (err: unknown) {
+      setIsRazorpayOpen(false);
       console.error("Razorpay initiation error:", err);
       const message = err instanceof Error ? err.message : "Failed to start Razorpay. Please check connection.";
       toast.error(message);
@@ -342,7 +350,7 @@ export const CheckoutModal = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !isProcessingPayment) onClose(); }}>
+    <Dialog open={isOpen && !isRazorpayOpen} onOpenChange={(open) => { if (!open && !isProcessingPayment) onClose(); }}>
       <DialogContent className="max-w-md p-0 overflow-hidden rounded-3xl border border-white/40 dark:border-white/10 shadow-2xl glass-card">
         {/* Header with gradient shimmer */}
         <div className="relative p-6 pb-4 bg-gradient-to-r from-primary/10 via-primary/5 to-[#F37021]/10 border-b border-border/50">
