@@ -7,6 +7,7 @@ import { Input } from "./ui/input";
 import { ScrollArea } from "./ui/scroll-area";
 import { Send, User, Loader2, Reply, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 interface Message {
@@ -74,9 +75,10 @@ export const CourseChat = ({ courseId }: { courseId: string }) => {
 
   const sendMutation = useMutation({
     mutationFn: async (content: string) => {
+      if (!user) throw new Error("Please log in to send a message");
       const { error } = await supabase.from("course_messages").insert({
         course_id: courseId,
-        user_id: user!.id,
+        user_id: user.id,
         content: content.trim(),
         reply_to_id: replyingTo?.id || null,
         is_admin_reply: isAdmin,
@@ -87,12 +89,16 @@ export const CourseChat = ({ courseId }: { courseId: string }) => {
     onSuccess: () => {
       setNewMessage("");
       setReplyingTo(null);
+      queryClient.invalidateQueries({ queryKey: ["course-messages", courseId] });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to send message");
     },
   });
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || sendMutation.isPending) return;
+    if (!user || !newMessage.trim() || sendMutation.isPending) return;
     sendMutation.mutate(newMessage);
   };
 

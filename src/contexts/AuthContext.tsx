@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { getEncryptedItem, removeEncryptedItem, setEncryptedItem } from "@/lib/secureStorage";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -54,37 +55,47 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const checkAdmin = useCallback(async (profileId: string) => {
+  const checkAdmin = useCallback(async (profile: UserProfile) => {
     // Check admin status via their profile roles in user_roles table
     const { data: roles } = await supabase
       .from("user_roles")
       .select("role")
-      .eq("user_id", profileId);
+      .eq("user_id", profile.id);
 
-    const isUserAdmin = roles?.some(r => r.role === 'admin');
-    setIsAdmin(!!isUserAdmin);
+    const isUserAdmin = !!roles?.some(r => r.role === 'admin');
+    setIsAdmin(isUserAdmin);
 
     const { data: profileData } = await supabase
       .from("profiles")
       .select("status, rejection_reason")
-      .eq("id", profileId)
+      .eq("id", profile.id)
       .maybeSingle();
 
-    if (profileData) {
-      // Admins are always treated as approved — never blocked by the approval gate
-      setStatus(isUserAdmin ? "approved" : (profileData.status || "pending"));
-      setRejectionReason(profileData.rejection_reason);
-    }
+    const resolvedStatus = profileData
+      ? (isUserAdmin ? "approved" : (profileData.status || "pending"))
+      : (isUserAdmin ? "approved" : (profile.status || "pending"));
+    const resolvedReason = profileData?.rejection_reason ?? profile.rejection_reason ?? null;
+
+    setStatus(resolvedStatus);
+    setRejectionReason(resolvedReason);
+
+    await setEncryptedItem("auth_cache", {
+      user: profile,
+      isAdmin: isUserAdmin,
+      status: resolvedStatus,
+      rejectionReason: resolvedReason,
+    });
   }, []);
 
   const syncProfile = useCallback(async (profile: UserProfile | null) => {
     setUser(profile);
     if (profile) {
-      await checkAdmin(profile.id);
+      await checkAdmin(profile);
     } else {
       setIsAdmin(false);
       setStatus(null);
       setRejectionReason(null);
+      removeEncryptedItem("auth_cache");
     }
   }, [checkAdmin]);
 
@@ -95,11 +106,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    // 1. Check if a profile already exists for this email (preserve existing data & IDs)
+    // 1. Check if a profile already exists for this email (case-insensitive to preserve existing accounts)
     const { data: existingProfile, error: lookupError } = await supabase
       .from("profiles")
       .select("*")
-      .eq("email", cleanEmail)
+      .ilike("email", cleanEmail)
+      .limit(1)
       .maybeSingle();
 
     if (lookupError) {
@@ -164,6 +176,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const initAuth = async () => {
       try {
+        // 1. Instant hydration from encrypted localStorage cache for fast opening
+        const cachedAuth = await getEncryptedItem<{
+          user: UserProfile;
+          isAdmin: boolean;
+          status: string | null;
+          rejectionReason: string | null;
+        }>("auth_cache");
+
+        if (isMounted && cachedAuth?.user) {
+          setUser(cachedAuth.user);
+          setIsAdmin(!!cachedAuth.isAdmin);
+          setStatus(cachedAuth.status);
+          setRejectionReason(cachedAuth.rejectionReason);
+          setLoading(false);
+        }
+
+        // 2. Refresh live session & profile in background
         const { data: { session: activeSession } } = await supabase.auth.getSession();
 
         if (!isMounted) return;
@@ -189,7 +218,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             localStorage.removeItem("custom_user");
             await syncProfile(null);
           }
-        } else {
+        } else if (!cachedAuth?.user) {
           await syncProfile(null);
         }
       } catch (err) {
@@ -330,6 +359,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       await supabase.auth.signOut();
       localStorage.removeItem("custom_user");
+      removeEncryptedItem("auth_cache");
       await syncProfile(null);
       toast.success("Logged out successfully!");
     } catch (error) {

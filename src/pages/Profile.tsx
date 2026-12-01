@@ -109,7 +109,7 @@ const Profile = () => {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30">
+    <div className="min-h-screen bg-muted/30 pb-20 md:pb-0">
       <main className="container py-10 max-w-2xl px-4">
         <h1 className="text-3xl font-bold font-serif tracking-tight mb-8">My Profile</h1>
 

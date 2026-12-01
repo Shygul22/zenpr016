@@ -1,22 +1,17 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { BookOpen } from "lucide-react";
 
 const Signup = () => {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { signUp, signInWithGoogle } = useAuth();
-  const navigate = useNavigate();
+  const { user, loading, signInWithGoogle } = useAuth();
+
+  if (!loading && user) {
+    return <Navigate to="/" replace />;
+  }
 
   const handleGoogleSignup = async () => {
     setGoogleLoading(true);
@@ -26,29 +21,6 @@ const Signup = () => {
       setGoogleLoading(false);
     }
   };
-
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-
-    try {
-      // Direct database-table credentials signup
-      const { data, error } = await signUp(name, email, password, phone);
-
-      if (error) {
-        toast.error(error.message || "An error occurred during registration.");
-      } else {
-        toast.success("Account created successfully! Welcome to Option Tamil Trader.");
-        navigate("/");
-      }
-    } catch (err: unknown) {
-      console.error("Signup exception:", err);
-      toast.error(err instanceof Error ? err.message : "An unexpected error occurred during registration.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
 
   return (
     <div className="relative min-h-screen flex items-center justify-center px-4 py-8 overflow-hidden">
@@ -62,15 +34,15 @@ const Signup = () => {
             <BookOpen className="h-7 w-7" />
           </div>
           <h2 className="text-2xl font-bold font-serif tracking-tight">Create your account</h2>
-          <p className="text-sm text-muted-foreground mt-1">Start learning something new today</p>
+          <p className="text-sm text-muted-foreground mt-1">Continue with Google to start learning</p>
         </div>
 
         <Button
           type="button"
           variant="outline"
-          className="w-full h-11 rounded-xl gap-2.5 font-semibold mb-5 bg-background/80 hover:bg-background"
+          className="w-full h-11 rounded-xl gap-2.5 font-semibold bg-background/80 hover:bg-background"
           onClick={handleGoogleSignup}
-          disabled={googleLoading || loading}
+          disabled={googleLoading}
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -80,74 +52,6 @@ const Signup = () => {
           </svg>
           {googleLoading ? "Connecting to Google..." : "Continue with Google"}
         </Button>
-
-        <div className="relative mb-5">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-border/60" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">Or sign up with email</span>
-          </div>
-        </div>
-
-        <form onSubmit={handleSignup} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              placeholder="Your name"
-              className="rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              placeholder="you@example.com"
-              className="rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="phone" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Mobile Number</Label>
-            <Input
-              id="phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 98765 43210"
-              className="rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              placeholder="••••••••"
-              minLength={6}
-              className="rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary"
-            />
-          </div>
-          <div className="pt-2 flex flex-col gap-3.5">
-            <Button type="submit" variant="secondary" className="w-full h-11 rounded-xl shadow-lg shadow-orange-500/20 text-base font-semibold" disabled={loading}>
-              {loading ? "Creating account..." : "Create Account"}
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              Already have an account?{" "}
-              <Link to="/login" className="text-primary font-semibold hover:underline">Sign in</Link>
-            </p>
-          </div>
-        </form>
       </div>
     </div>
   );

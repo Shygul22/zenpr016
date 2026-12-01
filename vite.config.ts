@@ -10,6 +10,14 @@ export default defineConfig(({ mode }) => ({
     hmr: {
       overlay: false,
     },
+    proxy: {
+      "/api/supabase": {
+        target: "https://vowsjebbiusziwotxfhz.supabase.co",
+        changeOrigin: true,
+        secure: true,
+        rewrite: (reqPath) => reqPath.replace(/^\/api\/supabase/, ""),
+      },
+    },
   },
   plugins: [react()].filter(Boolean),
   resolve: {

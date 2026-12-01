@@ -1,22 +1,26 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { checkRateLimit } from "@/lib/securityGuard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { BookOpen } from "lucide-react";
 
 const Login = () => {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { signIn, signInWithGoogle } = useAuth();
-  const navigate = useNavigate();
+  const { user, loading, signInWithGoogle } = useAuth();
+
+  if (!loading && user) {
+    return <Navigate to="/" replace />;
+  }
 
   const handleGoogleLogin = async () => {
+    const limit = checkRateLimit("google_login", 5, 60_000, 60_000);
+    if (!limit.allowed) {
+      toast.error(`Too many login attempts. Please wait ${limit.retryAfterSec}s before trying again.`);
+      return;
+    }
+
     setGoogleLoading(true);
     const { error } = await signInWithGoogle();
     if (error) {
@@ -24,30 +28,6 @@ const Login = () => {
       setGoogleLoading(false);
     }
   };
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-
-    try {
-      // Direct database-table credential verification
-      const { data, error } = await signIn(email, password);
-
-      if (error) {
-        toast.error(error.message || "Invalid email or password");
-      } else {
-        toast.success("Logged in successfully! Welcome back!");
-        navigate("/");
-      }
-    } catch (err: unknown) {
-      console.error("Login exception:", err);
-      toast.error(err instanceof Error ? err.message : "An unexpected error occurred during login.");
-    } finally {
-      setLoading(false);
-    }
-
-  };
-
 
   return (
     <div className="relative min-h-screen flex items-center justify-center px-4 overflow-hidden">
@@ -61,15 +41,15 @@ const Login = () => {
             <BookOpen className="h-7 w-7" />
           </div>
           <h2 className="text-2xl font-bold font-serif tracking-tight">Welcome back</h2>
-          <p className="text-sm text-muted-foreground mt-1">Sign in to continue learning</p>
+          <p className="text-sm text-muted-foreground mt-1">Sign in with Google to continue learning</p>
         </div>
 
         <Button
           type="button"
           variant="outline"
-          className="w-full h-11 rounded-xl gap-2.5 font-semibold mb-5 bg-background/80 hover:bg-background"
+          className="w-full h-11 rounded-xl gap-2.5 font-semibold bg-background/80 hover:bg-background"
           onClick={handleGoogleLogin}
-          disabled={googleLoading || loading}
+          disabled={googleLoading}
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -79,55 +59,6 @@ const Login = () => {
           </svg>
           {googleLoading ? "Connecting to Google..." : "Continue with Google"}
         </Button>
-
-        <div className="relative mb-5">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-border/60" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">Or sign in with email</span>
-          </div>
-        </div>
-
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              placeholder="you@example.com"
-              className="rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary"
-            />
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="password" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">Password</Label>
-              <Link to="/forgot-password" className="text-xs text-[#F37021] hover:underline font-medium">Forgot password?</Link>
-            </div>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              placeholder="••••••••"
-              className="rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary"
-            />
-          </div>
-
-          <div className="pt-2 flex flex-col gap-3.5">
-            <Button type="submit" className="w-full h-11 rounded-xl shadow-md text-base font-semibold" disabled={loading}>
-              {loading ? "Signing in..." : "Sign In"}
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              Don't have an account?{" "}
-              <Link to="/signup" className="text-[#F37021] font-semibold hover:underline">Sign up</Link>
-            </p>
-          </div>
-        </form>
       </div>
     </div>
   );

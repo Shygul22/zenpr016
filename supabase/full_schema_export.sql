@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS public.lessons (
 -- 6. Enrollments
 CREATE TABLE IF NOT EXISTS public.enrollments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   course_id uuid NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
   enrolled_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, course_id)
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS public.enrollments (
 -- 7. Lesson Progress
 CREATE TABLE IF NOT EXISTS public.lesson_progress (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   lesson_id uuid NOT NULL REFERENCES public.lessons(id) ON DELETE CASCADE,
   completed boolean NOT NULL DEFAULT false,
   completed_at timestamptz NULL,
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS public.lesson_progress (
 -- 8. Course Requests
 CREATE TABLE IF NOT EXISTS public.course_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   course_id uuid NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
   status text NOT NULL DEFAULT 'pending',
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS public.course_requests (
 -- 9. Payments
 CREATE TABLE IF NOT EXISTS public.payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   course_id uuid NULL REFERENCES public.courses(id) ON DELETE SET NULL,
   amount numeric NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'completed',
@@ -99,9 +99,10 @@ CREATE TABLE IF NOT EXISTS public.payments (
 CREATE TABLE IF NOT EXISTS public.course_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   course_id uuid NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL,
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   content text NOT NULL,
   reply_to_id uuid NULL REFERENCES public.course_messages(id) ON DELETE SET NULL,
+  is_admin_reply boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
