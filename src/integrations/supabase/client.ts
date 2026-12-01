@@ -2,20 +2,9 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 
-const DIRECT_SUPABASE_URL = "https://vowsjebbiusziwotxfhz.supabase.co";
-
-const resolveSupabaseUrl = () => {
-  if (import.meta.env.VITE_SUPABASE_URL) {
-    return import.meta.env.VITE_SUPABASE_URL;
-  }
-  // Use same-origin HTTPS reverse proxy in web browsers; direct URL for Capacitor native shells
-  if (typeof window !== "undefined" && window.location.protocol.startsWith("http")) {
-    return `${window.location.origin}/api/supabase`;
-  }
-  return DIRECT_SUPABASE_URL;
-};
-
-const SUPABASE_URL = resolveSupabaseUrl();
+const SUPABASE_URL =
+  import.meta.env.VITE_SUPABASE_URL ||
+  "https://vowsjebbiusziwotxfhz.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvd3NqZWJiaXVzeml3b3R4Zmh6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3NjYwNzQsImV4cCI6MjA5NTM0MjA3NH0.zge_2g2rCHl72bDMgZLAgLmI0LP4-ltwGbNqBNiDm44";

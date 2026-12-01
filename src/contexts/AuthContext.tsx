@@ -186,8 +186,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setLoading(false);
         }
 
-        // 2. Refresh live session & profile in background
-        const { data: { session: activeSession } } = await supabase.auth.getSession();
+        // 2. Refresh live session & profile in background (with 5s timeout guard on refresh)
+        const sessionPromise = supabase.auth.getSession();
+        const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) =>
+          setTimeout(() => resolve({ data: { session: null } }), 5000)
+        );
+        const { data: { session: activeSession } } = await Promise.race([
+          sessionPromise,
+          timeoutPromise,
+        ]);
 
         if (!isMounted) return;
 

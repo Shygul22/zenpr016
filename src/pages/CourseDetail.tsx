@@ -20,8 +20,9 @@ const CourseDetail = () => {
   const [imageLoaded, setImageLoaded] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
-  const { data: course, isLoading } = useQuery({
+  const { data: course, isLoading, isError, refetch } = useQuery({
     queryKey: ["course", id],
+    enabled: !!id,
     queryFn: async () => {
       const { data, error } = await supabase.from("courses").select("*").eq("id", id!).single();
       if (error) throw error;
@@ -31,6 +32,7 @@ const CourseDetail = () => {
 
   const { data: lessons } = useQuery({
     queryKey: ["lessons", id],
+    enabled: !!id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("lessons")
@@ -44,7 +46,7 @@ const CourseDetail = () => {
 
   const { data: enrollment } = useQuery({
     queryKey: ["enrollment", id, user?.id],
-    enabled: !!user,
+    enabled: !!user && !!id,
     queryFn: async () => {
       const { data } = await supabase
         .from("enrollments")
@@ -58,7 +60,7 @@ const CourseDetail = () => {
 
   const { data: request } = useQuery({
     queryKey: ["course-request", id, user?.id],
-    enabled: !!user,
+    enabled: !!user && !!id,
     queryFn: async () => {
       const { data } = await supabase
         .from("course_requests")
@@ -71,8 +73,8 @@ const CourseDetail = () => {
   });
 
   const { data: progressData } = useQuery({
-    queryKey: ["course-progress", id, user?.id],
-    enabled: !!user && !!enrollment,
+    queryKey: ["course-progress", id, user?.id, lessons?.length ?? 0],
+    enabled: !!user && !!enrollment && !!lessons,
     queryFn: async () => {
       const { data } = await supabase
         .from("lesson_progress")
@@ -281,6 +283,18 @@ const CourseDetail = () => {
             <div className="h-8 w-64 bg-muted rounded" />
             <div className="h-4 w-96 bg-muted rounded" />
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen">
+        <div className="container py-10 text-center space-y-4">
+          <h1 className="text-2xl font-bold">Unable to load course</h1>
+          <p className="text-sm text-muted-foreground">Please check your connection and try again.</p>
+          <Button onClick={() => refetch()}>Retry</Button>
         </div>
       </div>
     );

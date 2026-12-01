@@ -28,10 +28,6 @@
   ],
   "rewrites": [
     {
-      "source": "/api/supabase/:path*",
-      "destination": "https://vowsjebbiusziwotxfhz.supabase.co/:path*"
-    },
-    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
