@@ -184,11 +184,17 @@ const AdminSupport = () => {
       toast.success(res?.razorpayMessage || "Request updated");
       setActiveRequest(null);
       queryClient.invalidateQueries({ queryKey: ["admin-support-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-pending-support-count"] });
       queryClient.invalidateQueries({ queryKey: ["my-support-requests"] });
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
       queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] });
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
       queryClient.invalidateQueries({ queryKey: ["user-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["user-completed-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollment"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments"] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard"] });
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to update request");

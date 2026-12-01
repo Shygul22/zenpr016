@@ -87,7 +87,13 @@ const AdminRequests = () => {
 
       toast.success("Access granted and enrollment completed");
       queryClient.invalidateQueries({ queryKey: ["admin-course-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-enrollment-count"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-pending-requests-count"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollment", request.course_id, request.user_id] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments", request.user_id] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses", request.user_id] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", request.user_id] });
+      queryClient.invalidateQueries({ queryKey: ["course-request", request.course_id, request.user_id] });
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Failed to approve request");
     }
@@ -103,6 +109,7 @@ const AdminRequests = () => {
     } else {
       toast.success("Request rejected");
       queryClient.invalidateQueries({ queryKey: ["admin-course-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-pending-requests-count"] });
     }
   };
 

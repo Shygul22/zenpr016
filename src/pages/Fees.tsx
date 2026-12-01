@@ -124,7 +124,15 @@ const Fees = () => {
                           {format(new Date(payment.created_at), "MMM d, yyyy")}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={payment.status === "completed" ? "default" : payment.status === "failed" ? "destructive" : "secondary"}>
+                          <Badge
+                            variant={
+                              payment.status === "completed"
+                                ? "default"
+                                : payment.status === "failed" || payment.status === "refunded"
+                                ? "destructive"
+                                : "secondary"
+                            }
+                          >
                             {payment.status}
                           </Badge>
                         </TableCell>

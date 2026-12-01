@@ -234,8 +234,11 @@ export const CheckoutModal = ({
         }
 
         queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] });
+        queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] });
         queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] });
         queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
 
         toast.success(`🎉 Congratulations! You are enrolled in ${course.title}.`);
         onClose();
@@ -282,38 +285,55 @@ export const CheckoutModal = ({
         handler: async (response) => {
           setIsRazorpayOpen(false);
           try {
-            // 1. Record payment in Supabase
+            // 1. Record payment & enroll student in parallel for instant access
             const paymentMethodStr = appliedCoupon
               ? `Razorpay (${response.razorpay_payment_id}) [Coupon: ${appliedCoupon.code}]`
               : `Razorpay (${response.razorpay_payment_id})`;
 
-            const { error: paymentError } = await supabase.from("payments").insert({
-              user_id: user.id,
-              course_id: course.id,
-              amount: finalTotal,
-              status: "completed",
-              payment_method: paymentMethodStr,
-            });
+            const [{ error: paymentError }, { data: enrollmentRow, error: enrollError }] = await Promise.all([
+              supabase.from("payments").insert({
+                user_id: user.id,
+                course_id: course.id,
+                amount: finalTotal,
+                status: "completed",
+                payment_method: paymentMethodStr,
+              }),
+              supabase
+                .from("enrollments")
+                .upsert(
+                  {
+                    user_id: user.id,
+                    course_id: course.id,
+                  },
+                  { onConflict: "user_id,course_id" }
+                )
+                .select()
+                .maybeSingle(),
+            ]);
+
             if (paymentError) {
               console.error("Payment recording error:", paymentError);
             }
-
-            // 2. Automatically enroll student
-            const { error: enrollError } = await supabase.from("enrollments").upsert(
-              {
-                user_id: user.id,
-                course_id: course.id,
-              },
-              { onConflict: "user_id,course_id" }
-            );
             if (enrollError) throw enrollError;
 
-            // 3. Invalidate caches
-            queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] });
-            queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] });
-            queryClient.invalidateQueries({ queryKey: ["all-progress", user.id] });
-            queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] });
-            queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
+            // 2. Seed enrollment cache immediately so LessonPlayer never flashes Access Denied
+            if (enrollmentRow) {
+              queryClient.setQueryData(["enrollment", course.id, user.id], enrollmentRow);
+            }
+
+            // 3. Invalidate all related caches (including My Courses & Refunds)
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["user-completed-payments", user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["all-progress", user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] }),
+              queryClient.invalidateQueries({ queryKey: ["admin-payments"] }),
+              queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] }),
+              queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] }),
+            ]);
 
             toast.success(`🎉 Payment Successful! Welcome to ${course.title}.`);
             onClose();

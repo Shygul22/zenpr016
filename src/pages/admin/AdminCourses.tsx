@@ -115,6 +115,10 @@ const AdminCourses = () => {
     refetchEnrollments();
     queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
     queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
+    queryClient.invalidateQueries({ queryKey: ["enrollment", accessCourseId, userId] });
+    queryClient.invalidateQueries({ queryKey: ["enrollments", userId] });
+    queryClient.invalidateQueries({ queryKey: ["my-courses", userId] });
+    queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", userId] });
   };
 
   const filteredCourses = courses?.filter((course) => {

@@ -344,6 +344,11 @@ const AdminPayments = () => {
       });
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
       queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["user-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["user-completed-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard"] });
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Failed to add payment record");
     } finally {

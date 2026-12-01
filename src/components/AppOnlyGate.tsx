@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 const isAllowedClient = (): boolean => {
   if (typeof window === "undefined") return true;
   const host = window.location.hostname;
-  if (host === "localhost" || host === "127.0.0.1") {
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "zenpr016.vercel.app"
+  ) {
     return true;
   }
   return navigator.userAgent.includes("OptionTamilTraderApp");

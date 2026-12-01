@@ -280,6 +280,10 @@ const AdminUsers = () => {
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollment", courseId, selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", selectedUserId] });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to grant course access");
     }
@@ -299,6 +303,10 @@ const AdminUsers = () => {
       toast.success(`Access to "${courseTitle}" revoked for ${activeStudent?.email || "student"}.`);
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollment", courseId, selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", selectedUserId] });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to revoke course access");
     }
@@ -330,6 +338,10 @@ const AdminUsers = () => {
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollment"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", selectedUserId] });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to grant all courses");
     }
@@ -352,6 +364,10 @@ const AdminUsers = () => {
       toast.success(`All course access revoked for ${activeStudent?.email}.`);
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollment"] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses", selectedUserId] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", selectedUserId] });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to revoke all courses");
     }

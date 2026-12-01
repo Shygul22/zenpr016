@@ -114,6 +114,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     if (existingProfile) {
+      const previousStored = localStorage.getItem("custom_user");
+      if (previousStored) {
+        try {
+          const prev = JSON.parse(previousStored) as { id?: string };
+          if (prev.id && prev.id !== existingProfile.id) {
+            queryClient.clear();
+          }
+        } catch {
+          queryClient.clear();
+        }
+      }
       localStorage.setItem("custom_user", JSON.stringify(existingProfile));
       await syncProfile(existingProfile);
       return;

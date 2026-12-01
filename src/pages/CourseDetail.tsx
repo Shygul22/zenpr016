@@ -177,10 +177,14 @@ const CourseDetail = () => {
 
             // 3. Invalidate caches so UI updates across all pages
             queryClient.invalidateQueries({ queryKey: ["enrollment", id, user?.id] });
+            queryClient.invalidateQueries({ queryKey: ["enrollments", user?.id] });
             queryClient.invalidateQueries({ queryKey: ["user-payments", user?.id] });
+            queryClient.invalidateQueries({ queryKey: ["user-completed-payments", user?.id] });
             queryClient.invalidateQueries({ queryKey: ["all-progress", user?.id] });
+            queryClient.invalidateQueries({ queryKey: ["my-courses", user?.id] });
             queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user?.id] });
             queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
+            queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] });
 
             toast.success(`🎉 Payment Successful! You now have full access to ${course.title}.`);
 
@@ -232,6 +236,8 @@ const CourseDetail = () => {
       if (error) throw error;
 
       queryClient.invalidateQueries({ queryKey: ["enrollment", id, user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["enrollments", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["my-courses", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user?.id] });
       toast.success("Enrolled successfully in " + course.title);
 
