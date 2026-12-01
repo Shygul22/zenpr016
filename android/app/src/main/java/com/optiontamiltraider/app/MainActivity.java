@@ -51,13 +51,14 @@ public class MainActivity extends BridgeActivity {
       cookieManager.setAcceptCookie(true);
       cookieManager.setAcceptThirdPartyCookies(webView, true);
 
-      // Keep all https/http navigation inside the app & show clean offline screen on network errors
+      // Keep app, Google OAuth, Supabase & Razorpay inside WebView; open all other links/apps externally
       webView.setWebViewClient(new BridgeWebViewClient(getBridge()) {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
           Uri url = request.getUrl();
           String scheme = url.getScheme();
-          if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+          String host = url.getHost();
+          if (("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) && isInternalHost(host)) {
             return false;
           }
           try {
@@ -78,6 +79,20 @@ public class MainActivity extends BridgeActivity {
         }
       });
     }
+  }
+
+  private boolean isInternalHost(String host) {
+    if (host == null) return false;
+    String h = host.toLowerCase();
+    return h.equals("app.optiontamiltrader.sbs")
+      || h.endsWith(".supabase.co")
+      || h.equals("accounts.google.com")
+      || h.endsWith(".googleapis.com")
+      || h.endsWith(".gstatic.com")
+      || h.endsWith(".googleusercontent.com")
+      || h.equals("checkout.razorpay.com")
+      || h.equals("api.razorpay.com")
+      || h.endsWith(".razorpay.com");
   }
 
   private void checkForPlayStoreUpdate() {

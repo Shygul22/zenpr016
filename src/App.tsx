@@ -9,6 +9,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Preloader } from "@/components/Preloader";
 import { NetworkStatus } from "@/components/NetworkStatus";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { AppOnlyGate } from "@/components/AppOnlyGate";
 import { MainLayout } from "./components/MainLayout";
 
 const Index = lazy(() => import("./pages/Index"));
@@ -54,7 +55,8 @@ const queryClient = new QueryClient({
 
 const App = () => (
   <ErrorBoundary>
-    <QueryClientProvider client={queryClient}>
+    <AppOnlyGate>
+      <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <NetworkStatus />
       <Preloader />
@@ -120,6 +122,7 @@ const App = () => (
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
+  </AppOnlyGate>
   </ErrorBoundary>
 );
 

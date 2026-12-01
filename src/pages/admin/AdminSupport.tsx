@@ -107,7 +107,68 @@ const AdminSupport = () => {
 
   const updateRequestMutation = useMutation({
     mutationFn: async () => {
-      if (!activeRequest) return;
+      if (!activeRequest) return { razorpayMessage: "" };
+
+      let razorpayMessage = "";
+
+      // If approving a refund request (and not already approved), process Razorpay refund, mark payment refunded, and revoke enrollment
+      if (
+        activeRequest.type === "refund" &&
+        replyStatus === "approved" &&
+        activeRequest.status !== "approved"
+      ) {
+        if (activeRequest.payment_id) {
+          const { data: paymentRow } = await supabase
+            .from("payments")
+            .select("id, amount, payment_method, status")
+            .eq("id", activeRequest.payment_id)
+            .maybeSingle();
+
+          const match = paymentRow?.payment_method?.match(/pay_[A-Za-z0-9]+/);
+          if (match && paymentRow?.status !== "refunded") {
+            try {
+              const resp = await fetch("/api/razorpay-refund", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  paymentId: match[0],
+                  amountPaise: Math.round(Number(paymentRow?.amount || activeRequest.amount || 0) * 100),
+                }),
+              });
+              const result = (await resp.json()) as {
+                refunded?: boolean;
+                razorpayRefundId?: string;
+                manualRequired?: boolean;
+                error?: string;
+              };
+              if (result.refunded) {
+                razorpayMessage = `Razorpay refund processed (${result.razorpayRefundId}).`;
+              } else if (result.manualRequired) {
+                razorpayMessage = "Marked refunded in DB (add RAZORPAY_KEY_SECRET in Vercel for automatic Razorpay API refunds).";
+              } else if (result.error) {
+                throw new Error(result.error);
+              }
+            } catch (err: unknown) {
+              if (err instanceof Error && !err.message.includes("Unexpected token")) {
+                throw err;
+              }
+            }
+          }
+
+          await supabase
+            .from("payments")
+            .update({ status: "refunded" })
+            .eq("id", activeRequest.payment_id);
+        }
+
+        if (activeRequest.course_id) {
+          await supabase
+            .from("enrollments")
+            .delete()
+            .match({ user_id: activeRequest.user_id, course_id: activeRequest.course_id });
+        }
+      }
+
       const { error } = await supportRequestsTable()
         .update({
           status: replyStatus,
@@ -116,12 +177,18 @@ const AdminSupport = () => {
         })
         .eq("id", activeRequest.id);
       if (error) throw error;
+
+      return { razorpayMessage };
     },
-    onSuccess: () => {
-      toast.success("Request updated");
+    onSuccess: (res) => {
+      toast.success(res?.razorpayMessage || "Request updated");
       setActiveRequest(null);
       queryClient.invalidateQueries({ queryKey: ["admin-support-requests"] });
       queryClient.invalidateQueries({ queryKey: ["my-support-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+      queryClient.invalidateQueries({ queryKey: ["user-payments"] });
     },
     onError: (err: Error) => {
       toast.error(err.message || "Failed to update request");

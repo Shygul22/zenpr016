@@ -22,7 +22,7 @@ const Profile = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  const { data: profile, isLoading } = useQuery({
+  const { data: profile, isLoading, isError, refetch } = useQuery({
     queryKey: ["profile", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -108,11 +108,22 @@ const Profile = () => {
   };
 
 
-  if (isLoading) {
+  if (isLoading && !user) {
     return (
       <div className="min-h-screen">
         <main className="container py-10 flex justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </main>
+      </div>
+    );
+  }
+
+  if (isError && !profile && !user) {
+    return (
+      <div className="min-h-screen">
+        <main className="container py-10 text-center space-y-3">
+          <h2 className="text-xl font-bold">Unable to load profile</h2>
+          <Button onClick={() => refetch()}>Retry</Button>
         </main>
       </div>
     );

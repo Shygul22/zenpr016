@@ -402,6 +402,7 @@ const AdminPayments = () => {
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="refunded">Refunded</SelectItem>
                   <SelectItem value="failed">Failed</SelectItem>
                 </SelectContent>
               </Select>
@@ -470,7 +471,15 @@ const AdminPayments = () => {
                         </TableCell>
                         <TableCell className="font-semibold">₹{Number(payment.amount).toLocaleString()}</TableCell>
                         <TableCell>
-                          <Badge variant={payment.status === "completed" ? "default" : payment.status === "failed" ? "destructive" : "secondary"}>
+                          <Badge
+                            variant={
+                              payment.status === "completed"
+                                ? "default"
+                                : payment.status === "failed" || payment.status === "refunded"
+                                ? "destructive"
+                                : "secondary"
+                            }
+                          >
                             {payment.status}
                           </Badge>
                         </TableCell>
