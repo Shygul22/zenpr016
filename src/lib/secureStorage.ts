@@ -85,3 +85,39 @@ export const getEncryptedItem = async <T>(key: string): Promise<T | null> => {
 export const removeEncryptedItem = (key: string): void => {
   localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
 };
+
+export type StorageSection = "auth" | "video_resume" | "rate_limits" | "all";
+
+/**
+ * Resets a specific section of app localStorage/sessionStorage (or all sections).
+ */
+export const resetStorageSection = (section: StorageSection): number => {
+  if (typeof window === "undefined") return 0;
+  let removed = 0;
+
+  const keys = Object.keys(localStorage);
+  for (const key of keys) {
+    const isAuthKey =
+      key === "custom_user" ||
+      key.startsWith(STORAGE_PREFIX) ||
+      (key.startsWith("sb-") && key.endsWith("-auth-token"));
+    const isResumeKey = key.startsWith("resume_");
+    const isRateLimitKey = key.startsWith("ott_rate_limit:");
+
+    if (
+      section === "all" ||
+      (section === "auth" && isAuthKey) ||
+      (section === "video_resume" && isResumeKey) ||
+      (section === "rate_limits" && isRateLimitKey)
+    ) {
+      localStorage.removeItem(key);
+      removed++;
+    }
+  }
+
+  if (section === "all" || section === "auth") {
+    sessionStorage.removeItem("ott_app_booted");
+  }
+
+  return removed;
+};

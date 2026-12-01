@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { getEncryptedItem, removeEncryptedItem, setEncryptedItem } from "@/lib/secureStorage";
+import { getEncryptedItem, removeEncryptedItem, resetStorageSection, setEncryptedItem } from "@/lib/secureStorage";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -353,8 +353,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const signOut = async () => {
     try {
       await supabase.auth.signOut();
-      localStorage.removeItem("custom_user");
-      removeEncryptedItem("auth_cache");
+      resetStorageSection("auth");
+      resetStorageSection("rate_limits");
       await syncProfile(null);
       toast.success("Logged out successfully!");
     } catch (error) {
