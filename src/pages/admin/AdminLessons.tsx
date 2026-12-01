@@ -31,7 +31,13 @@ const AdminLessons = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    title?: string | null;
+    video_url?: string | null;
+    description?: string | null;
+    order?: number | null;
+  } | null>(null);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState({ title: "", video_url: "", description: "", order: 0 });
 
@@ -67,11 +73,11 @@ const AdminLessons = () => {
         console.log("saveMutation execution started. Form state:", form);
         
         // Ensure form values are clean and sanitized
-        const payload: any = {
+        const payload = {
           title: form.title?.trim() || "",
           video_url: form.video_url?.trim() || "",
           description: form.description || "",
-          order: typeof form.order === "number" ? form.order : parseInt(form.order as any) || 0,
+          order: typeof form.order === "number" ? form.order : parseInt(String(form.order)) || 0,
         };
 
         if (editing) {
@@ -110,11 +116,12 @@ const AdminLessons = () => {
     onSuccess: (data) => {
       console.log("saveMutation onSuccess callback. Result data:", data);
       queryClient.invalidateQueries({ queryKey: ["admin-lessons", courseId] });
+      queryClient.invalidateQueries({ queryKey: ["lesson-counts"] });
       toast.success(editing ? "Lesson updated" : "Lesson added");
       setDialogOpen(false);
       resetForm();
     },
-    onError: (e: any) => {
+    onError: (e: Error) => {
       console.error("saveMutation onError callback. Error details:", e);
       toast.error(e.message || "Failed to save lesson");
     },
@@ -127,7 +134,11 @@ const AdminLessons = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-lessons", courseId] });
+      queryClient.invalidateQueries({ queryKey: ["lesson-counts"] });
       toast.success("Lesson deleted");
+    },
+    onError: (e: Error) => {
+      toast.error(e.message || "Failed to delete lesson");
     },
   });
 
@@ -136,7 +147,13 @@ const AdminLessons = () => {
     setEditing(null);
   };
 
-  const openEdit = (lesson: any) => {
+  const openEdit = (lesson: {
+    id: string;
+    title?: string | null;
+    video_url?: string | null;
+    description?: string | null;
+    order?: number | null;
+  }) => {
     console.log("Opening edit dialog for lesson:", lesson);
     setEditing(lesson);
     setForm({
@@ -203,7 +220,7 @@ const AdminLessons = () => {
               <DialogTrigger asChild>
                 <Button onClick={openNew}><Plus className="mr-2 h-4 w-4" /> Add Lesson</Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>{editing ? "Edit Lesson" : "Add Lesson"}</DialogTitle>
                   <DialogDescription>

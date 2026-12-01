@@ -1,13 +1,20 @@
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Clock, XCircle, LogOut } from "lucide-react";
 
 const ApprovalStatus = () => {
   const { status, rejectionReason, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/login");
+  };
 
   return (
     <div className="min-h-screen">
-      <main className="container flex min-h-[calc(100-64px)] items-center justify-center py-20 px-4">
+      <main className="container flex min-h-[calc(100vh-64px)] items-center justify-center py-20 px-4">
         <div className="w-full max-w-md text-center">
           {status === "pending" ? (
             <div className="space-y-6">
@@ -60,7 +67,7 @@ const ApprovalStatus = () => {
           )}
 
           <div className="mt-10 pt-6 border-t">
-            <Button variant="ghost" className="gap-2" onClick={() => signOut()}>
+            <Button variant="ghost" className="gap-2" onClick={handleSignOut}>
               <LogOut className="h-4 w-4" /> Sign Out
             </Button>
           </div>

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,27 +30,37 @@ const Profile = () => {
         .select("*")
         .eq("id", user!.id)
         .maybeSingle();
-      
+
       if (error) throw error;
-      setName(data?.name || "");
-      setPhone(data?.phone || "");
       return data;
     },
   });
+
+  useEffect(() => {
+    if (profile) {
+      setName(profile.name || "");
+      setPhone(profile.phone || "");
+    }
+  }, [profile]);
 
   const handleUpdate = async () => {
     if (!user) return;
     setIsUpdating(true);
 
-    const { error } = await supabase
+    const { data: updatedProfile, error } = await supabase
       .from("profiles")
       .update({ name, phone, updated_at: new Date().toISOString() })
-      .eq("id", user.id);
+      .eq("id", user.id)
+      .select()
+      .maybeSingle();
 
     setIsUpdating(false);
     if (error) {
       toast.error(error.message);
     } else {
+      if (updatedProfile) {
+        localStorage.setItem("custom_user", JSON.stringify(updatedProfile));
+      }
       toast.success("Profile updated successfully");
       queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
     }

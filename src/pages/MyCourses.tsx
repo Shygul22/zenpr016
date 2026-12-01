@@ -72,7 +72,7 @@ const MyCourses = () => {
   });
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen pb-20 md:pb-0">
       <main className="container py-10">
         <h1 className="text-3xl font-bold font-serif tracking-tight mb-8">My Courses</h1>
 

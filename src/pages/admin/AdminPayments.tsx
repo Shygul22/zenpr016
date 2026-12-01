@@ -65,11 +65,52 @@ const AdminPayments = () => {
   });
 
   // Query global settings for additional fee
+  interface FeeSettingsRow {
+    additional_fee?: number | null;
+    additional_fee_label?: string | null;
+  }
+
+  interface CouponRow {
+    id: string;
+    code: string;
+    discount_type: string;
+    discount_value: number;
+    active: boolean;
+    created_at?: string;
+  }
+
+  const settingsTable = () =>
+    (supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => {
+          eq: (col: string, val: string) => {
+            maybeSingle: () => Promise<{ data: FeeSettingsRow | null; error: Error | null }>;
+          };
+        };
+        upsert: (values: Record<string, unknown>) => Promise<{ error: Error | null }>;
+      };
+    }).from("settings");
+
+  const couponsTable = () =>
+    (supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => {
+          order: (col: string, opts: { ascending: boolean }) => Promise<{ data: CouponRow[] | null; error: Error | null }>;
+        };
+        insert: (values: Record<string, unknown>) => Promise<{ error: Error | null }>;
+        update: (values: Record<string, unknown>) => {
+          eq: (col: string, val: string) => Promise<{ error: Error | null }>;
+        };
+        delete: () => {
+          eq: (col: string, val: string) => Promise<{ error: Error | null }>;
+        };
+      };
+    }).from("coupons");
+
   const { data: settingsData } = useQuery({
     queryKey: ["admin-fee-settings"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("settings" as any)
+      const { data, error } = await settingsTable()
         .select("additional_fee, additional_fee_label")
         .eq("id", "global")
         .maybeSingle();
@@ -91,8 +132,7 @@ const AdminPayments = () => {
   const { data: couponsList, refetch: refetchCoupons } = useQuery({
     queryKey: ["admin-coupons-list"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("coupons" as any)
+      const { data, error } = await couponsTable()
         .select("*")
         .order("created_at", { ascending: false });
       if (error) return [];
@@ -103,7 +143,7 @@ const AdminPayments = () => {
   // Save additional fee
   const handleSaveFeeSettings = async () => {
     try {
-      const { error } = await supabase.from("settings" as any).upsert({
+      const { error } = await settingsTable().upsert({
         id: "global",
         additional_fee: Number(feeForm.additional_fee || 0),
         additional_fee_label: feeForm.additional_fee_label,
@@ -112,8 +152,8 @@ const AdminPayments = () => {
       if (error) throw error;
       toast.success("Additional fee settings saved successfully");
       queryClient.invalidateQueries({ queryKey: ["admin-fee-settings"] });
-    } catch (err: any) {
-      toast.error("Failed to save fee settings: " + (err.message || ""));
+    } catch (err: unknown) {
+      toast.error("Failed to save fee settings: " + (err instanceof Error ? err.message : ""));
     }
   };
 
@@ -127,7 +167,7 @@ const AdminPayments = () => {
     }
 
     try {
-      const { error } = await supabase.from("coupons" as any).insert({
+      const { error } = await couponsTable().insert({
         code: cleanCode,
         discount_type: couponForm.discount_type,
         discount_value: Number(couponForm.discount_value),
@@ -143,23 +183,22 @@ const AdminPayments = () => {
         active: true,
       });
       refetchCoupons();
-    } catch (err: any) {
-      toast.error("Failed to create coupon: " + (err.message || "Make sure coupons table exists"));
+    } catch (err: unknown) {
+      toast.error("Failed to create coupon: " + (err instanceof Error ? err.message : "Make sure coupons table exists"));
     }
   };
 
   // Toggle coupon active
   const handleToggleCoupon = async (id: string, currentActive: boolean) => {
     try {
-      const { error } = await supabase
-        .from("coupons" as any)
+      const { error } = await couponsTable()
         .update({ active: !currentActive })
         .eq("id", id);
 
       if (error) throw error;
       refetchCoupons();
       toast.success("Coupon status updated");
-    } catch (err: any) {
+    } catch (_err: unknown) {
       toast.error("Failed to update coupon status");
     }
   };
@@ -167,11 +206,11 @@ const AdminPayments = () => {
   // Delete coupon
   const handleDeleteCoupon = async (id: string) => {
     try {
-      const { error } = await supabase.from("coupons" as any).delete().eq("id", id);
+      const { error } = await couponsTable().delete().eq("id", id);
       if (error) throw error;
       refetchCoupons();
       toast.success("Coupon deleted");
-    } catch (err: any) {
+    } catch (_err: unknown) {
       toast.error("Failed to delete coupon");
     }
   };
@@ -187,7 +226,8 @@ const AdminPayments = () => {
     },
   });
 
-  const profileMap = (allProfiles || []).reduce((acc: Record<string, any>, p: any) => {
+  type ProfileSummary = NonNullable<typeof allProfiles>[number];
+  const profileMap = (allProfiles || []).reduce<Record<string, ProfileSummary>>((acc, p) => {
     if (p.id) acc[p.id] = p;
     if (p.user_id) acc[p.user_id] = p;
     return acc;
@@ -204,7 +244,8 @@ const AdminPayments = () => {
     },
   });
 
-  const courseMap = (courses || []).reduce((acc: Record<string, any>, c: any) => {
+  type CourseSummary = NonNullable<typeof courses>[number];
+  const courseMap = (courses || []).reduce<Record<string, CourseSummary>>((acc, c) => {
     if (c.id) acc[c.id] = c;
     return acc;
   }, {});
@@ -225,7 +266,7 @@ const AdminPayments = () => {
     },
   });
 
-  const filteredPayments = payments?.filter((p: any) => {
+  const filteredPayments = payments?.filter((p) => {
     const student = p.profiles || profileMap[p.user_id];
     const course = p.courses || courseMap[p.course_id];
     const name = student?.name?.toLowerCase() || "";
@@ -278,10 +319,13 @@ const AdminPayments = () => {
       if (form.status === "completed" && form.course_id && form.course_id !== "none") {
         const { error: enrollError } = await supabase
           .from("enrollments")
-          .upsert({
-            user_id: form.user_id,
-            course_id: form.course_id,
-          });
+          .upsert(
+            {
+              user_id: form.user_id,
+              course_id: form.course_id,
+            },
+            { onConflict: "user_id,course_id" }
+          );
 
         if (enrollError) {
           console.error("Auto-enrollment failed:", enrollError);
@@ -300,8 +344,8 @@ const AdminPayments = () => {
       });
       queryClient.invalidateQueries({ queryKey: ["admin-payments"] });
       queryClient.invalidateQueries({ queryKey: ["admin-total-revenue"] });
-    } catch (error: any) {
-      toast.error(error.message || "Failed to add payment record");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to add payment record");
     } finally {
       setIsSubmitting(false);
     }
@@ -381,7 +425,7 @@ const AdminPayments = () => {
         {queryError && (
           <div className="bg-destructive/10 border border-destructive/20 text-destructive p-4 rounded-xl mb-6 flex flex-col gap-2">
             <h3 className="font-bold">Error Loading Data</h3>
-            <p className="text-sm">{(queryError as any).message || "Unknown database error"}</p>
+            <p className="text-sm">{queryError instanceof Error ? queryError.message : "Unknown database error"}</p>
           </div>
         )}
 
@@ -404,7 +448,7 @@ const AdminPayments = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredPayments?.map((payment: any) => {
+                  {filteredPayments?.map((payment) => {
                     const student = payment.profiles || profileMap[payment.user_id];
                     const course = payment.courses || courseMap[payment.course_id];
                     return (
@@ -636,7 +680,7 @@ const AdminPayments = () => {
                   <h4 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Existing Coupons</h4>
                   {couponsList && couponsList.length > 0 ? (
                     <div className="divide-y border rounded-2xl overflow-hidden bg-card/60">
-                      {couponsList.map((c: any) => (
+                      {couponsList.map((c) => (
                         <div key={c.id} className="p-3.5 flex items-center justify-between gap-4">
                           <div className="flex items-center gap-3">
                             <span className="px-2.5 py-1 rounded-lg bg-primary/10 text-primary font-mono font-bold text-xs border border-primary/20">

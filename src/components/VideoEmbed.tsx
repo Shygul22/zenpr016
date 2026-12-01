@@ -49,11 +49,54 @@ const formatTime = (seconds: number): string => {
   return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
 };
 
+interface YouTubePlayer {
+  playVideo?: () => void;
+  pauseVideo?: () => void;
+  seekTo?: (seconds: number, allowSeekAhead: boolean) => void;
+  unMute?: () => void;
+  mute?: () => void;
+  setPlaybackRate?: (rate: number) => void;
+  getDuration?: () => number;
+  getCurrentTime?: () => number;
+  destroy?: () => void;
+}
+
+interface VimeoPlayer {
+  play: () => void;
+  pause: () => void;
+  setCurrentTime: (seconds: number) => void;
+  setVolume: (volume: number) => void;
+  setPlaybackRate: (rate: number) => void;
+  getDuration: () => Promise<number>;
+  getCurrentTime: () => Promise<number>;
+  on: (event: string, callback: () => void) => void;
+  ready: () => Promise<void>;
+  destroy?: () => void;
+}
+
+interface YouTubePlayerEvent {
+  target: { getDuration: () => number };
+  data: number;
+}
+
 declare global {
   interface Window {
     onYouTubeIframeAPIReady: () => void;
-    YT: any;
-    Vimeo: any;
+    YT: {
+      Player: new (
+        id: string,
+        options: {
+          events: {
+            onReady: (event: YouTubePlayerEvent) => void;
+            onStateChange: (event: YouTubePlayerEvent) => void;
+          };
+        }
+      ) => YouTubePlayer;
+      PlayerState: { PLAYING: number; PAUSED: number; ENDED: number };
+    };
+    Vimeo: {
+      Player: new (iframe: HTMLIFrameElement) => VimeoPlayer;
+    };
   }
 }
 
@@ -79,9 +122,9 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
   // Resume playback state
   const [resumeTime, setResumeTime] = useState<number | null>(null);
 
-  const playerRef = useRef<any>(null);
+  const playerRef = useRef<YouTubePlayer | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const vimeoPlayerRef = useRef<any>(null);
+  const vimeoPlayerRef = useRef<VimeoPlayer | null>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const iframeId = useRef(`player-${Math.random().toString(36).substr(2, 9)}`);
 
@@ -110,15 +153,15 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
         if (playerRef.current) playerRef.current.destroy();
         playerRef.current = new window.YT.Player(iframeId.current, {
           events: {
-            onReady: (event: any) => {
+            onReady: (event: YouTubePlayerEvent) => {
               setIsPlayerReady(true);
               const dur = event.target.getDuration();
               if (dur && dur > 0) setDuration(dur);
             },
-            onStateChange: (event: any) => {
+            onStateChange: (event: YouTubePlayerEvent) => {
               if (event.data === window.YT.PlayerState.PLAYING) {
                 setIsPlaying(true);
-                const dur = playerRef.current?.getDuration();
+                const dur = playerRef.current?.getDuration?.();
                 if (dur && dur > 0) setDuration(dur);
               } else if (event.data === window.YT.PlayerState.PAUSED) {
                 setIsPlaying(false);
@@ -181,7 +224,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
       if (vimeoPlayerRef.current?.destroy) vimeoPlayerRef.current.destroy();
       document.removeEventListener("fullscreenchange", handleFullScreenChange);
     };
-  }, [url]);
+  }, [url, isYouTube, isVimeo, isDrive]);
 
   // Real-time playback timestamp tracking loop (250ms)
   useEffect(() => {
@@ -243,22 +286,22 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     }
   }, [isPlayerReady, url]);
 
-  if (!rawEmbedUrl) {
-    return (
-      <div className="flex aspect-video items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        Invalid video URL
-      </div>
-    );
-  }
-
-  const togglePlayback = () => {
+  const togglePlayback = useCallback(() => {
     if (isYouTube && playerRef.current && isPlayerReady) {
       if (typeof playerRef.current.playVideo !== "function") return;
-      isPlaying ? playerRef.current.pauseVideo() : playerRef.current.playVideo();
+      if (isPlaying) {
+        playerRef.current.pauseVideo?.();
+      } else {
+        playerRef.current.playVideo();
+      }
     } else if (isVimeo && vimeoPlayerRef.current && isPlayerReady) {
-      isPlaying ? vimeoPlayerRef.current.pause() : vimeoPlayerRef.current.play();
+      if (isPlaying) {
+        vimeoPlayerRef.current.pause();
+      } else {
+        vimeoPlayerRef.current.play();
+      }
     }
-  };
+  }, [isYouTube, isVimeo, isPlayerReady, isPlaying]);
 
   const seekToTime = useCallback(
     (targetTime: number) => {
@@ -295,7 +338,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     if (!resumeTime) return;
     seekToTime(resumeTime);
     if (isYouTube && playerRef.current) {
-      playerRef.current.playVideo();
+      playerRef.current.playVideo?.();
     } else if (isVimeo && vimeoPlayerRef.current) {
       vimeoPlayerRef.current.play();
     }
@@ -309,24 +352,24 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     localStorage.removeItem(`resume_${url}`);
   };
 
-  const toggleMute = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleMute = useCallback((e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (isYouTube && playerRef.current && isPlayerReady) {
       if (isMuted) {
-        playerRef.current.unMute();
+        playerRef.current.unMute?.();
         setIsMuted(false);
       } else {
-        playerRef.current.mute();
+        playerRef.current.mute?.();
         setIsMuted(true);
       }
     } else if (isVimeo && vimeoPlayerRef.current && isPlayerReady) {
       vimeoPlayerRef.current.setVolume(isMuted ? 1 : 0);
       setIsMuted(!isMuted);
     }
-  };
+  }, [isYouTube, isVimeo, isPlayerReady, isMuted]);
 
-  const toggleFullScreen = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleFullScreen = useCallback((e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (!containerRef.current) return;
 
     if (!document.fullscreenElement) {
@@ -336,7 +379,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     } else {
       document.exitFullscreen();
     }
-  };
+  }, []);
 
   const handleSpeedChange = (speed: number) => {
     setPlaybackRate(speed);
@@ -410,15 +453,23 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
         e.preventDefault();
         seekToTime(currentTime + 10);
       } else if (e.key === "m" || e.key === "M") {
-        toggleMute({ stopPropagation: () => {} } as any);
+        toggleMute();
       } else if (e.key === "f" || e.key === "F") {
-        toggleFullScreen({ stopPropagation: () => {} } as any);
+        toggleFullScreen();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentTime, duration, isPlaying, isMuted, isPlayerReady, seekToTime]);
+  }, [currentTime, duration, isPlaying, isMuted, isPlayerReady, seekToTime, toggleMute, togglePlayback, toggleFullScreen]);
+
+  if (!rawEmbedUrl) {
+    return (
+      <div className="flex aspect-video items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        Invalid video URL
+      </div>
+    );
+  }
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -665,7 +716,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
           ].map((pos, i) => (
             <div
               key={i}
-              className="absolute text-[11px] md:text-sm text-white/20 font-semibold whitespace-nowrap rotate-[-30deg] uppercase tracking-wider"
+              className="absolute text-[11px] md:text-sm text-black/25 font-semibold whitespace-nowrap rotate-[-30deg] uppercase tracking-wider"
               style={{
                 ...pos,
                 animation:
@@ -674,7 +725,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
                     : `float-reverse ${22 + i * 2}s linear infinite alternate`,
               }}
             >
-              {user.email || user.phone} — {user.id.slice(0, 8).toUpperCase()}
+              {[user.email, user.phone].filter(Boolean).join(" • ")} — {user.id.slice(0, 8).toUpperCase()}
             </div>
           ))}
         </div>

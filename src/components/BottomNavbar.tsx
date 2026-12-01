@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { BookOpen, User, Receipt, Menu, Library, LayoutDashboard } from "lucide-react";
+import { BookOpen, User, Receipt, Menu, Library, LayoutDashboard, HelpCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -106,6 +106,12 @@ export const BottomNavbar = () => {
                       <Receipt className="h-5 w-5" />
                     </div>
                     <span className="text-sm font-medium">My Fees</span>
+                  </Link>
+                  <Link to="/support" className="p-4 rounded-2xl glass-card flex flex-col items-center gap-2 hover:border-primary/40 transition-all">
+                    <div className="p-2 rounded-xl bg-primary/10 text-primary">
+                      <HelpCircle className="h-5 w-5" />
+                    </div>
+                    <span className="text-sm font-medium">Support & Refunds</span>
                   </Link>
                   <Link to="/profile" className="p-4 rounded-2xl glass-card flex flex-col items-center gap-2 hover:border-primary/40 transition-all">
                     <div className="p-2 rounded-xl bg-primary/10 text-primary">

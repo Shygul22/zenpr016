@@ -76,7 +76,9 @@ const LessonPlayer = () => {
     };
 
     const handleResize = () => {
-      if (isFocused && (window.outerWidth - window.innerWidth > 160 || window.outerHeight - window.innerHeight > 160)) {
+      // Only check DevTools-width heuristic on desktop viewports to avoid false positives on mobile/keyboards
+      const isDesktop = window.innerWidth >= 768;
+      if (isFocused && isDesktop && window.outerWidth - window.innerWidth > 160) {
         handleSecurityThreat("System inspection detected. Video hidden for privacy.");
       }
     };
@@ -127,7 +129,7 @@ const LessonPlayer = () => {
     },
   });
 
-  const { data: lessons } = useQuery({
+  const { data: lessons, isLoading: isLessonsLoading } = useQuery({
     queryKey: ["lessons", courseId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -212,6 +214,14 @@ const LessonPlayer = () => {
     </div>
   );
 
+  if (isCourseLoading || isLessonsLoading || isEnrollmentLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
   if (!currentLesson) {
     return (
       <div className="flex min-h-screen items-center justify-center text-muted-foreground">
@@ -220,7 +230,7 @@ const LessonPlayer = () => {
     );
   }
 
-  if (!isCourseLoading && !isEnrollmentLoading && !enrollment && !isAdmin) {
+  if (!enrollment && !isAdmin) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center text-center p-4">
         <ShieldAlert className="h-16 w-16 text-red-500 mb-4" />

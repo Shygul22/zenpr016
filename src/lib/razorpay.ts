@@ -6,6 +6,14 @@ export interface RazorpayResponse {
   razorpay_signature?: string;
 }
 
+export interface RazorpayError {
+  code?: string;
+  description?: string;
+  source?: string;
+  step?: string;
+  reason?: string;
+}
+
 export interface RazorpayOptions {
   key?: string;
   amount: number; // in paise (e.g. ₹500 = 50000)
@@ -24,15 +32,20 @@ export interface RazorpayOptions {
     color?: string;
   };
   handler?: (response: RazorpayResponse) => void;
-  onError?: (error: any) => void;
+  onError?: (error: RazorpayError) => void;
   modal?: {
     ondismiss?: () => void;
   };
 }
 
+interface RazorpayInstance {
+  on: (event: string, callback: (response: { error: RazorpayError }) => void) => void;
+  open: () => void;
+}
+
 declare global {
   interface Window {
-    Razorpay: any;
+    Razorpay: new (options: Record<string, unknown>) => RazorpayInstance;
   }
 }
 
@@ -50,7 +63,10 @@ export const loadRazorpayScript = (): Promise<boolean> => {
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true;
     script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      script.remove();
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
 };
@@ -93,7 +109,7 @@ export const openRazorpayCheckout = async (options: RazorpayOptions): Promise<vo
 
   const razorpayInstance = new window.Razorpay(rzpOptions);
 
-  razorpayInstance.on("payment.failed", function (response: any) {
+  razorpayInstance.on("payment.failed", function (response: { error: RazorpayError }) {
     console.warn("Razorpay Payment Failed:", response.error);
     const reason = response.error?.description || "Payment was cancelled or failed.";
     if (options.onError) {

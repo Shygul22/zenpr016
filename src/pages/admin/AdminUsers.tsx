@@ -71,9 +71,18 @@ const AdminUsers = () => {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState("");
 
+  interface AdminUserProfile {
+    id: string;
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    status?: string | null;
+    password?: string | null;
+  }
+
   // Edit User Profile & Password State
   const [editUserOpen, setEditUserOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<any>(null);
+  const [editingUser, setEditingUser] = useState<AdminUserProfile | null>(null);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -130,7 +139,7 @@ const AdminUsers = () => {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("get_admin_user_ids");
       if (error) throw error;
-      return (data as any[]).map((d) => d.user_id) as string[];
+      return ((data || []) as { user_id: string }[]).map((d) => d.user_id);
     },
   });
 
@@ -182,7 +191,7 @@ const AdminUsers = () => {
       ).slice(0, 5)
     : [];
 
-  const handleOpenEditUser = (profile: any) => {
+  const handleOpenEditUser = (profile: AdminUserProfile) => {
     setEditingUser(profile);
     setEditName(profile.name || "");
     setEditEmail(profile.email || "");
@@ -202,7 +211,7 @@ const AdminUsers = () => {
 
     setIsSubmitting(true);
     try {
-      const updatePayload: any = {
+      const updatePayload = {
         name: editName.trim() || null,
         email: editEmail.trim().toLowerCase(),
         phone: editPhone.trim() || null,
@@ -220,8 +229,8 @@ const AdminUsers = () => {
       toast.success(`User ${editEmail} updated successfully!`);
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
       setEditUserOpen(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update user profile");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update user profile");
     } finally {
       setIsSubmitting(false);
     }
@@ -258,8 +267,16 @@ const AdminUsers = () => {
       }
 
       // 3. Mark any pending course_request as approved
-      await supabase
-        .from("course_requests" as any)
+      await (supabase as unknown as {
+        from: (table: string) => {
+          update: (values: Record<string, unknown>) => {
+            eq: (col: string, val: string) => {
+              eq: (col: string, val: string) => Promise<{ error: Error | null }>;
+            };
+          };
+        };
+      })
+        .from("course_requests")
         .update({ status: "approved" })
         .eq("user_id", selectedUserId)
         .eq("course_id", courseId);
@@ -268,8 +285,8 @@ const AdminUsers = () => {
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
-    } catch (err: any) {
-      toast.error(err.message || "Failed to grant course access");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to grant course access");
     }
   };
 
@@ -287,8 +304,8 @@ const AdminUsers = () => {
       toast.success(`Access to "${courseTitle}" revoked for ${activeStudent?.email || "student"}.`);
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
-    } catch (err: any) {
-      toast.error(err.message || "Failed to revoke course access");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to revoke course access");
     }
   };
 
@@ -318,8 +335,8 @@ const AdminUsers = () => {
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
       queryClient.invalidateQueries({ queryKey: ["admin-profiles"] });
-    } catch (err: any) {
-      toast.error(err.message || "Failed to grant all courses");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to grant all courses");
     }
   };
 
@@ -340,8 +357,8 @@ const AdminUsers = () => {
       toast.success(`All course access revoked for ${activeStudent?.email}.`);
       refetchEnrollments();
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
-    } catch (err: any) {
-      toast.error(err.message || "Failed to revoke all courses");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to revoke all courses");
     }
   };
 

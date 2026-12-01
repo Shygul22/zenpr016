@@ -29,7 +29,13 @@ export const ForgotPassword = () => {
   // Form states
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [verifiedProfile, setVerifiedProfile] = useState<any>(null);
+  const [verifiedProfile, setVerifiedProfile] = useState<{
+    id: string;
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    status: string | null;
+  } | null>(null);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -91,8 +97,8 @@ export const ForgotPassword = () => {
       setVerifiedProfile(profile);
       setStep(2);
       toast.success("Account verified! Please set your new password.");
-    } catch (err: any) {
-      toast.error("An error occurred during verification: " + (err.message || err));
+    } catch (err: unknown) {
+      toast.error("An error occurred during verification: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setLoading(false);
     }
@@ -134,8 +140,8 @@ export const ForgotPassword = () => {
       // Success
       setStep(3);
       toast.success("Password updated successfully!");
-    } catch (err: any) {
-      toast.error("An unexpected error occurred: " + (err.message || err));
+    } catch (err: unknown) {
+      toast.error("An unexpected error occurred: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setLoading(false);
     }

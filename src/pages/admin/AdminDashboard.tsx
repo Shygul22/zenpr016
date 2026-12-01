@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { BookOpen, Users, GraduationCap, ChevronRight, Receipt, ClipboardCheck, MessageSquare, Megaphone } from "lucide-react";
+import { supportRequestsTable } from "@/lib/supportRequests";
 
 const AdminDashboard = () => {
   const { data: courseCount } = useQuery({
@@ -21,11 +22,14 @@ const AdminDashboard = () => {
     },
   });
 
-  const { data: enrollmentCount } = useQuery({
-    queryKey: ["admin-enrollment-count"],
+  const { data: pendingSupportCount } = useQuery({
+    queryKey: ["admin-pending-support-count"],
     queryFn: async () => {
-      const { count } = await supabase.from("enrollments").select("*", { count: "exact", head: true });
-      return count || 0;
+      const { data, error } = await supportRequestsTable()
+        .select("id, status")
+        .order("created_at", { ascending: false });
+      if (error || !data) return null;
+      return data.filter((r) => r.status === "pending" || r.status === "in_review").length;
     },
   });
 
@@ -40,7 +44,16 @@ const AdminDashboard = () => {
   const { data: pendingRequests } = useQuery({
     queryKey: ["admin-pending-requests-count"],
     queryFn: async () => {
-      const { count } = await supabase.from("course_requests" as any).select("*", { count: "exact", head: true }).eq("status", "pending");
+      const { count } = await (supabase as unknown as {
+        from: (table: string) => {
+          select: (cols: string, opts: { count: "exact"; head: true }) => {
+            eq: (col: string, val: string) => Promise<{ count: number | null }>;
+          };
+        };
+      })
+        .from("course_requests")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "pending");
       return count || 0;
     },
   });
@@ -59,7 +72,7 @@ const AdminDashboard = () => {
     { label: "Users", value: userCount, icon: Users, href: "/admin/users" },
     { label: "Revenue", value: `₹${(totalRevenue || 0).toLocaleString()}`, icon: Receipt, href: "/admin/payments" },
     { label: "Pending Requests", value: pendingRequests, icon: ClipboardCheck, href: "/admin/requests" },
-    { label: "Support Chat", value: "Active", icon: MessageSquare, href: "/admin/support" },
+    { label: "Support & Refunds", value: pendingSupportCount !== null && pendingSupportCount !== undefined ? `${pendingSupportCount} Open` : "Active", icon: MessageSquare, href: "/admin/support" },
   ];
 
   return (

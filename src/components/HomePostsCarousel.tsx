@@ -74,7 +74,7 @@ export interface PostItem {
 export const CATEGORY_OPTIONS: {
   value: PostCategory;
   label: string;
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   placeholder: string;
   defaultCta: string;
 }[] = [
@@ -296,7 +296,7 @@ export const HomePostsCarousel = () => {
       toast.success(editingPost ? "Post updated successfully!" : "Post published to Home Screen!");
       setDialogOpen(false);
     },
-    onError: (err: any) => {
+    onError: (err: Error & { code?: string }) => {
       if (err.message?.includes("does not exist") || err.code === "42P01") {
         toast.error("Please run the Supabase SQL script in your Supabase Dashboard to create the 'posts' table first!");
       } else {
@@ -315,7 +315,7 @@ export const HomePostsCarousel = () => {
       queryClient.invalidateQueries({ queryKey: ["admin-posts"] });
       toast.success("Post deleted from carousel");
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "Failed to delete post");
     },
   });

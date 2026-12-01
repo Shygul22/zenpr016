@@ -11,7 +11,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Receipt, History, CreditCard } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Receipt, History, CreditCard, RotateCcw, HelpCircle } from "lucide-react";
 import { format } from "date-fns";
 
 const Fees = () => {
@@ -34,16 +36,30 @@ const Fees = () => {
     },
   });
 
-  const totalPaid = payments?.reduce((acc: number, curr: any) =>
+  const totalPaid = payments?.reduce((acc: number, curr) =>
     curr.status === "completed" ? acc + Number(curr.amount) : acc, 0) || 0;
 
   return (
     <div className="min-h-screen">
       <main className="container py-10">
         <div className="flex flex-col gap-8">
-          <div>
-            <h1 className="text-3xl font-bold font-serif tracking-tight">Accounts & Fees</h1>
-            <p className="text-muted-foreground mt-1">View your payment history and course access status.</p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold font-serif tracking-tight">Accounts & Fees</h1>
+              <p className="text-muted-foreground mt-1">View your payment history and course access status.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button asChild variant="outline" className="rounded-xl gap-2">
+                <Link to="/support?tab=contact">
+                  <HelpCircle className="h-4 w-4" /> Report Issue
+                </Link>
+              </Button>
+              <Button asChild className="rounded-xl gap-2">
+                <Link to="/support?tab=refund">
+                  <RotateCcw className="h-4 w-4" /> Request Refund
+                </Link>
+              </Button>
+            </div>
           </div>
 
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -66,7 +82,7 @@ const Fees = () => {
                   <CreditCard className="h-5 w-5" />
                 </div>
               </div>
-              <p className="text-3xl font-bold font-serif text-foreground">{payments?.filter((p: any) => p.status === "completed").length || 0}</p>
+              <p className="text-3xl font-bold font-serif text-foreground">{payments?.filter((p) => p.status === "completed").length || 0}</p>
             </div>
           </div>
 
@@ -94,10 +110,11 @@ const Fees = () => {
                       <TableHead className="hidden md:table-cell">Date</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right pr-6 hidden md:table-cell">Method</TableHead>
+                      <TableHead className="text-right pr-6">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {payments?.map((payment: any) => (
+                    {payments?.map((payment) => (
                       <TableRow key={payment.id} className="hover:bg-muted/30 transition-colors">
                         <TableCell className="font-medium pl-6">
                           {payment.courses?.title || "Account Fee / Other"}
@@ -120,11 +137,20 @@ const Fees = () => {
                             <span className="uppercase tracking-wider">{payment.payment_method}</span>
                           )}
                         </TableCell>
+                        <TableCell className="text-right pr-6">
+                          {payment.status === "completed" && Number(payment.amount) > 0 && (
+                            <Button asChild size="sm" variant="ghost" className="h-8 text-xs gap-1">
+                              <Link to={`/support?tab=refund&paymentId=${payment.id}`}>
+                                <RotateCcw className="h-3.5 w-3.5" /> Refund
+                              </Link>
+                            </Button>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))}
                     {payments?.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                        <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                           No transactions found.
                         </TableCell>
                       </TableRow>

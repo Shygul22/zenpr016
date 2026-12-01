@@ -29,6 +29,7 @@ import AdminSupport from "./pages/admin/AdminSupport";
 import ApprovalStatus from "./pages/ApprovalStatus";
 import Profile from "./pages/Profile";
 import Fees from "./pages/Fees";
+import SupportRequests from "./pages/SupportRequests";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -73,6 +74,9 @@ const App = () => (
             } />
             <Route path="/fees" element={
               <ProtectedRoute><MainLayout><Fees /></MainLayout></ProtectedRoute>
+            } />
+            <Route path="/support" element={
+              <ProtectedRoute><MainLayout><SupportRequests /></MainLayout></ProtectedRoute>
             } />
             <Route path="/admin" element={
               <ProtectedRoute adminOnly><MainLayout><AdminDashboard /></MainLayout></ProtectedRoute>

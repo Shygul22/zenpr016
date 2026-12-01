@@ -124,8 +124,8 @@ const Index = () => {
           </div>
         </div>
 
-        {/* Swipeable Left/Right Posts Section */}
-        <HomePostsCarousel />
+        {/* Swipeable Left/Right Posts Section (visible after login) */}
+        {user && <HomePostsCarousel />}
 
         <div className="flex items-center justify-between mb-8">
           <div>

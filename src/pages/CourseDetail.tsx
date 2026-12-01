@@ -99,7 +99,7 @@ const CourseDetail = () => {
       queryClient.invalidateQueries({ queryKey: ["course-request", id, user?.id] });
       toast.success("Access requested! Please wait for admin approval.");
     },
-    onError: (error: any) => {
+    onError: (error: Error & { code?: string }) => {
       if (error.code === "23505") {
         toast.error("You have already requested access to this course.");
       } else {
@@ -186,9 +186,9 @@ const CourseDetail = () => {
             if (lessons && lessons.length > 0) {
               navigate(`/courses/${course.id}/learn/${lessons[0].id}`);
             }
-          } catch (err: any) {
+          } catch (err: unknown) {
             console.error("Post-payment processing failed:", err);
-            toast.error("Error finalizing enrollment: " + (err.message || "Unknown error"));
+            toast.error("Error finalizing enrollment: " + (err instanceof Error ? err.message : "Unknown error"));
           } finally {
             setIsProcessingPayment(false);
           }
@@ -203,9 +203,9 @@ const CourseDetail = () => {
           },
         },
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Razorpay initiation failed:", err);
-      toast.error(err.message || "Failed to initiate payment. Please try again.");
+      toast.error(err instanceof Error ? err.message : "Failed to initiate payment. Please try again.");
       setIsProcessingPayment(false);
     }
   };
@@ -236,8 +236,8 @@ const CourseDetail = () => {
       if (lessons && lessons.length > 0) {
         navigate(`/courses/${course.id}/learn/${lessons[0].id}`);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Enrollment failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Enrollment failed");
     } finally {
       setIsProcessingPayment(false);
     }
@@ -348,8 +348,7 @@ const CourseDetail = () => {
               );
             })()}
             <div>
-              <h1 className="text-3xl font-bold font-serif tracking-tight mb-3">{course.title}</h1>
-              <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">{course.description}</p>
+              <h1 className="text-3xl font-bold font-serif tracking-tight">{course.title}</h1>
             </div>
           </div>
 
@@ -478,6 +477,13 @@ const CourseDetail = () => {
             )}
           </div>
         </div>
+
+        {course.description && (
+          <div className="mt-8 glass-card rounded-3xl border border-white/50 dark:border-white/10 p-6 shadow-md">
+            <h3 className="font-bold font-serif text-lg mb-3">Course Description</h3>
+            <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">{course.description}</p>
+          </div>
+        )}
 
         {course && user && (
           <CheckoutModal

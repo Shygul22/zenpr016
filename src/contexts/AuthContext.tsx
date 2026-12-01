@@ -1,19 +1,33 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+export interface UserProfile {
+  id: string;
+  user_id?: string | null;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  status?: string | null;
+  rejection_reason?: string | null;
+  [key: string]: unknown;
+}
+
+type AuthResult = { data: UserProfile | null; error: Error | null };
+
 type AuthContextType = {
   session: Session | null;
-  user: any | null;
+  user: UserProfile | null;
   isAdmin: boolean;
   status: string | null;
   rejectionReason: string | null;
   loading: boolean;
   signOut: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<{ data: any; error: any }>;
-  signUp: (name: string, email: string, password: string, phone?: string) => Promise<{ data: any; error: any }>;
+  signIn: (email: string, password: string) => Promise<AuthResult>;
+  signUp: (name: string, email: string, password: string, phone?: string) => Promise<AuthResult>;
+  signInWithGoogle: () => Promise<{ error: Error | null }>;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -26,6 +40,7 @@ const AuthContext = createContext<AuthContextType>({
   signOut: async () => { },
   signIn: async () => ({ data: null, error: new Error("Not implemented") }),
   signUp: async () => ({ data: null, error: new Error("Not implemented") }),
+  signInWithGoogle: async () => ({ error: new Error("Not implemented") }),
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -33,13 +48,13 @@ export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<any | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const checkAdmin = async (profileId: string) => {
+  const checkAdmin = useCallback(async (profileId: string) => {
     // Check admin status via their profile roles in user_roles table
     const { data: roles } = await supabase
       .from("user_roles")
@@ -60,9 +75,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setStatus(isUserAdmin ? "approved" : (profileData.status || "pending"));
       setRejectionReason(profileData.rejection_reason);
     }
-  };
+  }, []);
 
-  const syncProfile = async (profile: any) => {
+  const syncProfile = useCallback(async (profile: UserProfile | null) => {
     setUser(profile);
     if (profile) {
       await checkAdmin(profile.id);
@@ -71,16 +86,98 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setStatus(null);
       setRejectionReason(null);
     }
-  };
+  }, [checkAdmin]);
+
+  const resolveGoogleSessionProfile = useCallback(async (authSession: Session) => {
+    const cleanEmail = authSession.user.email?.trim().toLowerCase();
+    if (!cleanEmail) {
+      await syncProfile(null);
+      return;
+    }
+
+    // 1. Check if a profile already exists for this email (preserve existing data & IDs)
+    const { data: existingProfile, error: lookupError } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("email", cleanEmail)
+      .maybeSingle();
+
+    if (lookupError) {
+      console.error("Error looking up existing profile for Google user:", lookupError);
+      return;
+    }
+
+    if (existingProfile) {
+      localStorage.setItem("custom_user", JSON.stringify(existingProfile));
+      await syncProfile(existingProfile);
+      return;
+    }
+
+    // 2. First-time Google sign-in: create profile linked to Supabase Auth user
+    const metadataName =
+      (authSession.user.user_metadata?.full_name as string | undefined) ||
+      (authSession.user.user_metadata?.name as string | undefined) ||
+      cleanEmail.split("@")[0];
+
+    const { data: newProfile, error: insertError } = await supabase
+      .from("profiles")
+      .insert({
+        id: authSession.user.id,
+        user_id: authSession.user.id,
+        name: metadataName,
+        email: cleanEmail,
+        password: "",
+        phone: authSession.user.phone || null,
+        status: "approved",
+      })
+      .select()
+      .maybeSingle();
+
+    if (insertError) {
+      console.error("Error creating profile for Google user:", insertError);
+      return;
+    }
+
+    if (newProfile) {
+      const { data: defaultCourses } = await supabase
+        .from("courses")
+        .select("id")
+        .eq("is_default", true);
+
+      if (defaultCourses && defaultCourses.length > 0) {
+        const enrollments = defaultCourses.map((course) => ({
+          user_id: newProfile.id,
+          course_id: course.id,
+        }));
+        await supabase
+          .from("enrollments")
+          .upsert(enrollments, { onConflict: "user_id,course_id" });
+      }
+
+      localStorage.setItem("custom_user", JSON.stringify(newProfile));
+      await syncProfile(newProfile);
+    }
+  }, [syncProfile]);
 
   useEffect(() => {
+    let isMounted = true;
+
     const initAuth = async () => {
       try {
+        const { data: { session: activeSession } } = await supabase.auth.getSession();
+
+        if (!isMounted) return;
+
+        if (activeSession) {
+          setSession(activeSession);
+          await resolveGoogleSessionProfile(activeSession);
+          return;
+        }
+
         const storedUser = localStorage.getItem("custom_user");
         if (storedUser) {
           const parsedUser = JSON.parse(storedUser);
-          // Query profiles directly for the latest state of the profile
-          const { data: profile, error } = await supabase
+          const { data: profile } = await supabase
             .from("profiles")
             .select("*")
             .eq("id", parsedUser.id)
@@ -89,7 +186,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (profile) {
             await syncProfile(profile);
           } else {
-            // Profile deleted or key changed
             localStorage.removeItem("custom_user");
             await syncProfile(null);
           }
@@ -97,23 +193,44 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           await syncProfile(null);
         }
       } catch (err) {
-        console.error("Error initializing custom auth:", err);
+        console.error("Error initializing auth:", err);
         localStorage.removeItem("custom_user");
         await syncProfile(null);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
 
     initAuth();
-  }, []);
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, nextSession) => {
+        if (!isMounted) return;
+        setSession(nextSession);
+        if (nextSession) {
+          await resolveGoogleSessionProfile(nextSession);
+          setLoading(false);
+        } else if (event === "SIGNED_OUT") {
+          localStorage.removeItem("custom_user");
+          await syncProfile(null);
+          setLoading(false);
+        }
+      }
+    );
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, [resolveGoogleSessionProfile, syncProfile]);
 
   const signIn = async (email: string, password: string) => {
     try {
+      const cleanEmail = email.trim().toLowerCase();
       const { data: profile, error } = await supabase
         .from("profiles")
         .select("*")
-        .eq("email", email)
+        .eq("email", cleanEmail)
         .eq("password", password)
         .maybeSingle();
 
@@ -129,32 +246,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await syncProfile(profile);
 
       return { data: profile, error: null };
-    } catch (err: any) {
-      return { data: null, error: err };
+    } catch (err: unknown) {
+      return { data: null, error: err instanceof Error ? err : new Error("Sign in failed") };
     }
   };
 
   const signUp = async (name: string, email: string, password: string, phone?: string) => {
     try {
+      const cleanEmail = email.trim().toLowerCase();
       // Check if user with email already exists
       const { data: existingUser } = await supabase
         .from("profiles")
         .select("id")
-        .eq("email", email)
+        .eq("email", cleanEmail)
         .maybeSingle();
 
       if (existingUser) {
         return { data: null, error: new Error("User with this email already exists") };
       }
-
-      // Check auto approve setting
-      const { data: settings } = await supabase
-        .from("settings")
-        .select("auto_approve_users")
-        .eq("id", "global")
-        .maybeSingle();
-
-      const autoApprove = settings?.auto_approve_users || false;
 
       const uuid = crypto.randomUUID();
       const { data: newProfile, error } = await supabase
@@ -162,10 +271,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         .insert({
           id: uuid,
           user_id: uuid,
-          name,
-          email,
+          name: name.trim(),
+          email: cleanEmail,
           password,
-          phone: phone || null,
+          phone: phone?.trim() || null,
           status: "approved",
         })
         .select()
@@ -198,18 +307,33 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await syncProfile(newProfile);
 
       return { data: newProfile, error: null };
-    } catch (err: any) {
-      return { data: null, error: err };
+    } catch (err: unknown) {
+      return { data: null, error: err instanceof Error ? err : new Error("Sign up failed") };
+    }
+  };
+
+  const signInWithGoogle = async () => {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/`,
+        },
+      });
+      return { error: error ? new Error(error.message) : null };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err : new Error("Google sign-in failed") };
     }
   };
 
   const signOut = async () => {
     try {
+      await supabase.auth.signOut();
       localStorage.removeItem("custom_user");
       await syncProfile(null);
       toast.success("Logged out successfully!");
     } catch (error) {
-      console.error("Error during custom signOut:", error);
+      console.error("Error during signOut:", error);
     } finally {
       queryClient.clear();
       setSession(null);
@@ -218,7 +342,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
 
   return (
-    <AuthContext.Provider value={{ session, user, isAdmin, status, rejectionReason, loading, signOut, signIn, signUp }}>
+    <AuthContext.Provider value={{ session, user, isAdmin, status, rejectionReason, loading, signOut, signIn, signUp, signInWithGoogle }}>
       {children}
     </AuthContext.Provider>
   );

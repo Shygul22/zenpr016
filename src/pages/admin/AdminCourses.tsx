@@ -39,7 +39,15 @@ const AdminCourses = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    title: string;
+    description: string;
+    thumbnail_url: string;
+    published: boolean;
+    is_default?: boolean | null;
+    price?: number | null;
+  } | null>(null);
   const [form, setForm] = useState({ title: "", description: "", thumbnail_url: "", published: false, is_default: false, price: 0 });
   const [isUploading, setIsUploading] = useState(false);
   const [search, setSearch] = useState("");
@@ -129,6 +137,7 @@ const AdminCourses = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["courses"] });
       toast.success(editing ? "Course updated" : "Course created");
       setDialogOpen(false);
       resetForm();
@@ -143,12 +152,41 @@ const AdminCourses = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-courses"] });
+      queryClient.invalidateQueries({ queryKey: ["courses"] });
       toast.success("Course deleted");
     },
+    onError: (e: Error) => toast.error(e.message || "Failed to delete course"),
   });
+
+  const fileToCompressedDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 800;
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Canvas not supported"));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.8));
+        };
+        img.onerror = () => reject(new Error("Invalid image file"));
+        img.src = reader.result as string;
+      };
+      reader.onerror = () => reject(new Error("Failed to read file"));
+      reader.readAsDataURL(file);
+    });
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
     // Limit to 2MB
@@ -167,16 +205,22 @@ const AdminCourses = () => {
         .from('course-thumbnails')
         .upload(filePath, file);
 
-      if (uploadError) throw uploadError;
+      if (uploadError) {
+        // Fallback to compressed data URL if storage bucket/RLS is unavailable
+        const dataUrl = await fileToCompressedDataUrl(file);
+        setForm((prev) => ({ ...prev, thumbnail_url: dataUrl }));
+        toast.success("Thumbnail attached (compressed)");
+        return;
+      }
 
       const { data: { publicUrl } } = supabase.storage
         .from('course-thumbnails')
         .getPublicUrl(filePath);
 
-      setForm({ ...form, thumbnail_url: publicUrl });
+      setForm((prev) => ({ ...prev, thumbnail_url: publicUrl }));
       toast.success("Thumbnail uploaded");
-    } catch (error: any) {
-      toast.error("Upload failed: " + error.message);
+    } catch (error: unknown) {
+      toast.error("Upload failed: " + (error instanceof Error ? error.message : "Unknown error"));
     } finally {
       setIsUploading(false);
     }
@@ -187,7 +231,15 @@ const AdminCourses = () => {
     setEditing(null);
   };
 
-  const openEdit = (course: any) => {
+  const openEdit = (course: {
+    id: string;
+    title: string;
+    description: string;
+    thumbnail_url: string;
+    published: boolean;
+    is_default?: boolean | null;
+    price?: number | null;
+  }) => {
     setEditing(course);
     setForm({
       title: course.title,
@@ -241,7 +293,7 @@ const AdminCourses = () => {
               <DialogTrigger asChild>
                 <Button><Plus className="mr-2 h-4 w-4" /> New Course</Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>{editing ? "Edit Course" : "New Course"}</DialogTitle>
                   <DialogDescription>
@@ -380,8 +432,29 @@ const AdminCourses = () => {
               <TableBody>
                 {filteredCourses?.map((course) => (
                   <TableRow key={course.id}>
-                    <TableCell className="font-medium underline underline-offset-4 decoration-muted hover:decoration-primary transition-colors">
-                      <Link to={`/admin/courses/${course.id}`}>{course.title}</Link>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-3">
+                        <div className="h-10 w-16 rounded-md overflow-hidden bg-muted border shrink-0 flex items-center justify-center">
+                          {course.thumbnail_url ? (
+                            <img
+                              src={course.thumbnail_url.replace(
+                                "mfbyllgfcbihqxuukgcp.supabase.co",
+                                "vowsjebbiusziwotxfhz.supabase.co"
+                              )}
+                              alt={course.title}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <Upload className="h-4 w-4 text-muted-foreground/60" />
+                          )}
+                        </div>
+                        <Link
+                          to={`/admin/courses/${course.id}/lessons`}
+                          className="underline underline-offset-4 decoration-muted hover:decoration-primary transition-colors"
+                        >
+                          {course.title}
+                        </Link>
+                      </div>
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <div className="flex flex-col gap-1 items-start">

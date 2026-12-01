@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Menu, Receipt, Settings, User, LayoutDashboard, BookOpen } from "lucide-react";
+import { LogOut, Menu, Receipt, Settings, User, LayoutDashboard, BookOpen, HelpCircle } from "lucide-react";
 
 import {
   Sheet,
@@ -114,6 +114,10 @@ export const Navbar = () => {
                   <DropdownMenuItem onClick={() => navigate("/my-courses")} className="rounded-lg cursor-pointer">
                     <BookOpen className="mr-2 h-4 w-4 text-primary" />
                     My Courses
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate("/support")} className="rounded-lg cursor-pointer">
+                    <HelpCircle className="mr-2 h-4 w-4 text-primary" />
+                    Support & Refunds
                   </DropdownMenuItem>
                   {isAdmin && (
                     <DropdownMenuItem onClick={() => navigate("/admin")} className="rounded-lg cursor-pointer">

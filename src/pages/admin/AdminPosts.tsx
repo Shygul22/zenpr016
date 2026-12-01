@@ -50,7 +50,7 @@ import {
 } from "lucide-react";
 import { PostCategory, PostItem, getCategoryConfig } from "@/components/HomePostsCarousel";
 
-const CATEGORY_OPTIONS: { value: PostCategory; label: string; icon: any; placeholder: string; defaultCta: string }[] = [
+const CATEGORY_OPTIONS: { value: PostCategory; label: string; icon: React.ComponentType<{ className?: string }>; placeholder: string; defaultCta: string }[] = [
   {
     value: "announcement",
     label: "📢 Announcement",
@@ -187,7 +187,7 @@ export const AdminPosts = () => {
       toast.success(editingPost ? "Post updated successfully!" : "Post published successfully!");
       setDialogOpen(false);
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "Failed to save post");
     },
   });
@@ -205,7 +205,7 @@ export const AdminPosts = () => {
       queryClient.invalidateQueries({ queryKey: ["home-posts"] });
       toast.success("Post status updated");
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "Failed to update status");
     },
   });
@@ -220,7 +220,7 @@ export const AdminPosts = () => {
       queryClient.invalidateQueries({ queryKey: ["home-posts"] });
       toast.success("Post deleted");
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error(err.message || "Failed to delete post");
     },
   });
@@ -493,7 +493,7 @@ export const AdminPosts = () => {
                 <Input
                   value={imageUrl}
                   onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="https://images.unsplash.com/... or uploaded image URL"
+                  placeholder="https://images.unsplash.com/... or image URL"
                   className="rounded-xl h-10"
                 />
               </div>

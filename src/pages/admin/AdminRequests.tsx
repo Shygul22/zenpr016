@@ -17,6 +17,30 @@ import { ArrowLeft, ClipboardCheck, CheckCircle2, XCircle, Search } from "lucide
 import { format } from "date-fns";
 import { toast } from "sonner";
 
+interface CourseRequestRow {
+  id: string;
+  user_id: string;
+  course_id: string;
+  status: string;
+  created_at: string;
+  profiles?: { name?: string | null; email?: string | null } | null;
+  courses?: { title?: string | null } | null;
+}
+
+const courseRequestsTable = () =>
+  (supabase as unknown as {
+    from: (table: string) => {
+      select: (cols: string) => {
+        eq: (col: string, val: string) => {
+          order: (col: string, opts: { ascending: boolean }) => Promise<{ data: CourseRequestRow[] | null; error: Error | null }>;
+        };
+      };
+      update: (values: Record<string, unknown>) => {
+        eq: (col: string, val: string) => Promise<{ error: Error | null }>;
+      };
+    };
+  }).from("course_requests");
+
 const AdminRequests = () => {
   const queryClient = useQueryClient();
 
@@ -25,8 +49,7 @@ const AdminRequests = () => {
   const { data: requests, isLoading } = useQuery({
     queryKey: ["admin-course-requests"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("course_requests" as any)
+      const { data, error } = await courseRequestsTable()
         .select(`
           *,
           profiles:user_id (name, email),
@@ -35,7 +58,7 @@ const AdminRequests = () => {
         .eq("status", "pending")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as any[];
+      return data || [];
     },
   });
 
@@ -45,7 +68,7 @@ const AdminRequests = () => {
            r.courses?.title?.toLowerCase().includes(search.toLowerCase());
   });
 
-  const handleApprove = async (request: any) => {
+  const handleApprove = async (request: CourseRequestRow) => {
     try {
       // 1. Enroll user
       const { error: enrollError } = await supabase
@@ -57,8 +80,7 @@ const AdminRequests = () => {
       if (enrollError) throw enrollError;
 
       // 2. Mark request as approved
-      const { error: updateError } = await supabase
-        .from("course_requests" as any)
+      const { error: updateError } = await courseRequestsTable()
         .update({ status: "approved" })
         .eq("id", request.id);
       if (updateError) throw updateError;
@@ -66,14 +88,13 @@ const AdminRequests = () => {
       toast.success("Access granted and enrollment completed");
       queryClient.invalidateQueries({ queryKey: ["admin-course-requests"] });
       queryClient.invalidateQueries({ queryKey: ["admin-enrollment-count"] });
-    } catch (error: any) {
-      toast.error(error.message || "Failed to approve request");
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to approve request");
     }
   };
 
   const handleReject = async (requestId: string) => {
-    const { error } = await supabase
-      .from("course_requests" as any)
+    const { error } = await courseRequestsTable()
       .update({ status: "rejected" })
       .eq("id", requestId);
     

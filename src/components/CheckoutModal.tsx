@@ -60,8 +60,20 @@ export const CheckoutModal = ({
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const { data, error } = await supabase
-          .from("settings" as any)
+        interface GlobalSettingsRow {
+          additional_fee?: number | null;
+          additional_fee_label?: string | null;
+        }
+        const { data, error } = await (supabase as unknown as {
+          from: (table: string) => {
+            select: (cols: string) => {
+              eq: (col: string, val: string) => {
+                maybeSingle: () => Promise<{ data: GlobalSettingsRow | null; error: Error | null }>;
+              };
+            };
+          };
+        })
+          .from("settings")
           .select("additional_fee, additional_fee_label")
           .eq("id", "global")
           .maybeSingle();
@@ -81,8 +93,13 @@ export const CheckoutModal = ({
 
     if (isOpen) {
       fetchSettings();
+    } else {
+      setCouponInput("");
+      setAppliedCoupon(null);
+      setAcceptedTerms(false);
+      setIsProcessingPayment(false);
     }
-  }, [isOpen]);
+  }, [isOpen, course.id]);
 
   const basePrice = Math.max(0, Number(course.price || 0));
 
@@ -96,7 +113,9 @@ export const CheckoutModal = ({
     }
   }
 
-  const finalTotal = Math.max(0, basePrice - discountAmount + (basePrice > 0 ? additionalFee : 0));
+  const discountedPrice = Math.max(0, basePrice - discountAmount);
+  const effectiveAdditionalFee = discountedPrice > 0 ? additionalFee : 0;
+  const finalTotal = Math.max(0, discountedPrice + effectiveAdditionalFee);
 
   // Apply Coupon logic
   const handleApplyCoupon = async () => {
@@ -109,8 +128,22 @@ export const CheckoutModal = ({
     setIsValidatingCoupon(true);
     try {
       // 1. Check Supabase coupons table
-      const { data: couponData, error } = await supabase
-        .from("coupons" as any)
+      interface CouponRow {
+        discount_value: number;
+        discount_type?: string | null;
+      }
+      const { data: couponData, error } = await (supabase as unknown as {
+        from: (table: string) => {
+          select: (cols: string) => {
+            eq: (col: string, val: string | boolean) => {
+              eq: (col: string, val: string | boolean) => {
+                maybeSingle: () => Promise<{ data: CouponRow | null; error: Error | null }>;
+              };
+            };
+          };
+        };
+      })
+        .from("coupons")
         .select("*")
         .eq("code", cleanCode)
         .eq("active", true)
@@ -152,7 +185,7 @@ export const CheckoutModal = ({
       }
 
       toast.error("Invalid or expired coupon code");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Coupon verification error:", err);
       toast.error("Failed to verify coupon code");
     } finally {
@@ -186,13 +219,17 @@ export const CheckoutModal = ({
 
         if (enrollError) throw enrollError;
 
-        await supabase.from("payments").insert({
+        const { error: paymentError } = await supabase.from("payments").insert({
           user_id: user.id,
           course_id: course.id,
           amount: 0,
           status: "completed",
           payment_method: appliedCoupon ? `Coupon 100% (${appliedCoupon.code})` : "Free Enrollment",
         });
+
+        if (paymentError) {
+          console.error("Free payment record error:", paymentError);
+        }
 
         queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] });
         queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] });
@@ -204,11 +241,17 @@ export const CheckoutModal = ({
         if (firstLessonId) {
           navigate(`/courses/${course.id}/learn/${firstLessonId}`);
         }
-      } catch (err: any) {
-        toast.error("Enrollment failed: " + (err.message || "Unknown error"));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        toast.error("Enrollment failed: " + message);
       } finally {
         setIsProcessingPayment(false);
       }
+      return;
+    }
+
+    if (finalTotal > 0 && finalTotal < 1) {
+      toast.error("Minimum payable amount for online payment is ₹1.");
       return;
     }
 
@@ -230,7 +273,7 @@ export const CheckoutModal = ({
           course_id: course.id,
           user_id: user.id,
           coupon_code: appliedCoupon?.code || "",
-          additional_fee: additionalFee.toString(),
+          additional_fee: effectiveAdditionalFee.toString(),
         },
         handler: async (response) => {
           try {
@@ -239,22 +282,26 @@ export const CheckoutModal = ({
               ? `Razorpay (${response.razorpay_payment_id}) [Coupon: ${appliedCoupon.code}]`
               : `Razorpay (${response.razorpay_payment_id})`;
 
-            await supabase.from("payments").insert({
+            const { error: paymentError } = await supabase.from("payments").insert({
               user_id: user.id,
               course_id: course.id,
               amount: finalTotal,
               status: "completed",
               payment_method: paymentMethodStr,
             });
+            if (paymentError) {
+              console.error("Payment recording error:", paymentError);
+            }
 
             // 2. Automatically enroll student
-            await supabase.from("enrollments").upsert(
+            const { error: enrollError } = await supabase.from("enrollments").upsert(
               {
                 user_id: user.id,
                 course_id: course.id,
               },
               { onConflict: "user_id,course_id" }
             );
+            if (enrollError) throw enrollError;
 
             // 3. Invalidate caches
             queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] });
@@ -269,7 +316,7 @@ export const CheckoutModal = ({
             if (firstLessonId) {
               navigate(`/courses/${course.id}/learn/${firstLessonId}`);
             }
-          } catch (err: any) {
+          } catch (err: unknown) {
             console.error("Payment finalize error:", err);
             toast.error("Payment received, but error recording access. Contact support.");
           } finally {
@@ -286,9 +333,10 @@ export const CheckoutModal = ({
           },
         },
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Razorpay initiation error:", err);
-      toast.error(err.message || "Failed to start Razorpay. Please check connection.");
+      const message = err instanceof Error ? err.message : "Failed to start Razorpay. Please check connection.";
+      toast.error(message);
       setIsProcessingPayment(false);
     }
   };
@@ -388,10 +436,10 @@ export const CheckoutModal = ({
               </div>
             )}
 
-            {additionalFee > 0 && basePrice > 0 && (
+            {effectiveAdditionalFee > 0 && (
               <div className="flex justify-between items-center text-muted-foreground">
                 <span>{additionalFeeLabel}</span>
-                <span className="font-medium text-foreground">+ ₹{additionalFee.toLocaleString()}</span>
+                <span className="font-medium text-foreground">+ ₹{effectiveAdditionalFee.toLocaleString()}</span>
               </div>
             )}
 
