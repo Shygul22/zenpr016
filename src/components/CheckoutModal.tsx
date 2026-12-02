@@ -312,7 +312,8 @@ export const CheckoutModal = ({
           }
           localStorage.removeItem("ott_pending_checkout");
 
-          await Promise.all([
+          // Trigger background cache invalidations without blocking UI close/navigation
+          void Promise.all([
             queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] }),
             queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] }),
             queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
@@ -325,8 +326,10 @@ export const CheckoutModal = ({
             queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] }),
           ]);
 
-          toast.success(`🎉 Payment Successful! Welcome to ${course.title}.`);
+          toast.success(`🎉 Payment Successful! Welcome to ${course.title}.`, { id: "rzp-confirm" });
+          setIsProcessingPayment(false);
           onClose();
+          setIsRazorpayOpen(false);
           if (firstLessonId) {
             navigate(`/courses/${course.id}/learn/${firstLessonId}`);
           }
@@ -363,12 +366,15 @@ export const CheckoutModal = ({
           additional_fee: effectiveAdditionalFee.toString(),
         },
         handler: async (response) => {
-          setIsRazorpayOpen(false);
+          toast.loading("Confirming enrollment...", { id: "rzp-confirm" });
           try {
             await finalizeEnrollment(response.razorpay_payment_id, finalTotal);
           } catch (err: unknown) {
+            setIsRazorpayOpen(false);
             console.error("Payment finalize error:", err);
-            toast.error("Payment received, but error recording access. Tap 'Verify Payment' on the course page.");
+            toast.error("Payment received, but error recording access. Tap 'Verify & Unlock' on the course page.", {
+              id: "rzp-confirm",
+            });
           } finally {
             setIsProcessingPayment(false);
           }
@@ -381,11 +387,15 @@ export const CheckoutModal = ({
         modal: {
           ondismiss: async () => {
             setIsRazorpayOpen(false);
-            // If user exited mid-flow after UPI/bank deducted amount, verify with Razorpay API
+            setIsProcessingPayment(false);
+            // If user exited mid-flow after UPI/bank deducted amount, verify in background with timeout
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 4000);
             try {
               const resp = await fetch("/api/razorpay-verify", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
                 body: JSON.stringify({
                   email: user.email,
                   courseId: course.id,
@@ -395,12 +405,11 @@ export const CheckoutModal = ({
               const data = (await resp.json()) as { verified?: boolean; paymentId?: string; amountInr?: number };
               if (data.verified && data.paymentId) {
                 await finalizeEnrollment(data.paymentId, data.amountInr ?? finalTotal);
-                return;
               }
             } catch {
-              // Ignore if offline or local dev without API route
+              // Ignore timeout/offline
             } finally {
-              setIsProcessingPayment(false);
+              clearTimeout(timer);
             }
           },
         },
