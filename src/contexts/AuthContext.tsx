@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { getFastCookie, removeFastCookie, setFastCookie } from "@/lib/cookieCache";
 import { getEncryptedItem, removeEncryptedItem, resetStorageSection, setEncryptedItem } from "@/lib/secureStorage";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -50,20 +51,36 @@ export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const queryClient = useQueryClient();
-  const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const getInitialStoredUser = (): UserProfile | null => {
+    try {
+      const raw = localStorage.getItem("custom_user");
+      return raw ? (JSON.parse(raw) as UserProfile) : null;
+    } catch {
+      return null;
+    }
+  };
 
-  const checkAdmin = useCallback(async (profile: UserProfile) => {
-    // Run role and profile status lookups in parallel for faster auth sync
-    const [{ data: roles }, { data: profileData }] = await Promise.all([
+  const initialUser = getInitialStoredUser();
+  const initialRoleCookie = getFastCookie("ott_is_admin");
+  const initialStatusCookie = getFastCookie("ott_status");
+
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(initialUser);
+  const [isAdmin, setIsAdmin] = useState(initialRoleCookie === "1");
+  const [status, setStatus] = useState<string | null>(initialStatusCookie || (initialUser?.status ?? null));
+  const [rejectionReason, setRejectionReason] = useState<string | null>(initialUser?.rejection_reason ?? null);
+  const [loading, setLoading] = useState(!initialUser);
+
+  const checkAdmin = useCallback(async (profile: UserProfile, skipProfileQuery = false) => {
+    // Run role lookup (and profile status lookup only when needed) in parallel
+    const [{ data: roles }, profileResult] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", profile.id),
-      supabase.from("profiles").select("status, rejection_reason").eq("id", profile.id).maybeSingle(),
+      skipProfileQuery
+        ? Promise.resolve({ data: null })
+        : supabase.from("profiles").select("status, rejection_reason").eq("id", profile.id).maybeSingle(),
     ]);
 
+    const profileData = profileResult.data;
     const isUserAdmin = !!roles?.some(r => r.role === 'admin');
     setIsAdmin(isUserAdmin);
 
@@ -75,6 +92,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setStatus(resolvedStatus);
     setRejectionReason(resolvedReason);
 
+    setFastCookie("ott_is_admin", isUserAdmin ? "1" : "0");
+    if (resolvedStatus) setFastCookie("ott_status", resolvedStatus);
+
     await setEncryptedItem("auth_cache", {
       user: profile,
       isAdmin: isUserAdmin,
@@ -83,14 +103,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, []);
 
-  const syncProfile = useCallback(async (profile: UserProfile | null) => {
+  const syncProfile = useCallback(async (profile: UserProfile | null, skipProfileQuery = false) => {
     setUser(profile);
     if (profile) {
-      await checkAdmin(profile);
+      await checkAdmin(profile, skipProfileQuery);
     } else {
       setIsAdmin(false);
       setStatus(null);
       setRejectionReason(null);
+      removeFastCookie("ott_is_admin");
+      removeFastCookie("ott_status");
       removeEncryptedItem("auth_cache");
     }
   }, [checkAdmin]);
@@ -128,7 +150,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
       }
       localStorage.setItem("custom_user", JSON.stringify(existingProfile));
-      await syncProfile(existingProfile);
+      await syncProfile(existingProfile, true);
       return;
     }
 
@@ -378,6 +400,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await supabase.auth.signOut();
       resetStorageSection("auth");
       resetStorageSection("rate_limits");
+      removeFastCookie("ott_is_admin");
+      removeFastCookie("ott_status");
       await syncProfile(null);
       toast.success("Logged out successfully!");
     } catch (error) {
