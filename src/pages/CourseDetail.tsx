@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -286,8 +286,25 @@ const CourseDetail = () => {
     : 0;
 
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+  const autoVerifyAttemptedRef = useRef<string | null>(null);
 
-  const handleVerifyAndRestoreAccess = async () => {
+  const openUnlockedCourse = async () => {
+    if (!user || !course) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["enrollment", id, user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
+      queryClient.invalidateQueries({ queryKey: ["user-completed-payments", user.id] }),
+    ]);
+    localStorage.removeItem("ott_pending_checkout");
+    if (lessons && lessons.length > 0) {
+      navigate(`/courses/${course.id}/learn/${lessons[0].id}`);
+    }
+  };
+
+  const handleVerifyAndRestoreAccess = async (silent = false) => {
     if (!user || !course) return;
     setIsVerifyingPayment(true);
     try {
@@ -301,12 +318,16 @@ const CourseDetail = () => {
         .maybeSingle();
 
       if (existingPayment) {
-        await supabase
+        const { data: enrollmentRow } = await supabase
           .from("enrollments")
-          .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" });
-        await queryClient.invalidateQueries({ queryKey: ["enrollment", id, user.id] });
-        await queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] });
-        toast.success("Course access restored!");
+          .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" })
+          .select()
+          .maybeSingle();
+        if (enrollmentRow) {
+          queryClient.setQueryData(["enrollment", id, user.id], enrollmentRow);
+        }
+        toast.success("Course access verified! Opening course...");
+        await openUnlockedCourse();
         return;
       }
 
@@ -335,9 +356,9 @@ const CourseDetail = () => {
           .ilike("payment_method", `%${result.paymentId}%`)
           .maybeSingle();
 
-        await Promise.all([
+        const [, { data: enrollmentRow }] = await Promise.all([
           ...(alreadyLogged
-            ? []
+            ? [Promise.resolve({ error: null })]
             : [
                 supabase.from("payments").insert({
                   user_id: user.id,
@@ -349,25 +370,49 @@ const CourseDetail = () => {
               ]),
           supabase
             .from("enrollments")
-            .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" }),
+            .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" })
+            .select()
+            .maybeSingle(),
         ]);
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["enrollment", id, user.id] }),
-          queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
-          queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
-        ]);
-        toast.success("Payment verified and course unlocked!");
-      } else if (result.secretMissing) {
-        toast.error("Razorpay verification is not configured on server (RAZORPAY_KEY_SECRET missing in Vercel).");
-      } else {
-        toast.info("No completed payment found yet. If amount was deducted, please submit a ticket in Support & Refunds.");
+        if (enrollmentRow) {
+          queryClient.setQueryData(["enrollment", id, user.id], enrollmentRow);
+        }
+        toast.success("Payment verified! Opening your course...");
+        await openUnlockedCourse();
+      } else if (!silent) {
+        if (result.secretMissing) {
+          toast.error("Razorpay verification is not configured on server (RAZORPAY_KEY_SECRET missing in Vercel).");
+        } else {
+          toast.info("No completed payment found yet. If amount was deducted, please submit a ticket in Support & Refunds.");
+        }
       }
     } catch {
-      toast.error("Unable to verify payment right now. Please try again or contact support.");
+      if (!silent) {
+        toast.error("Unable to verify payment right now. Please try again or contact support.");
+      }
     } finally {
       setIsVerifyingPayment(false);
     }
   };
+
+  // Auto-verify if user exited mid-payment and re-opened this course
+  useEffect(() => {
+    if (!user || !course || enrollment || isAdmin) return;
+    if (autoVerifyAttemptedRef.current === course.id) return;
+
+    try {
+      const raw = localStorage.getItem("ott_pending_checkout");
+      if (!raw) return;
+      const pending = JSON.parse(raw) as { userId?: string; courseId?: string; startedAt?: number };
+      const isRecent = pending.startedAt && Date.now() - pending.startedAt < 24 * 60 * 60 * 1000;
+      if (pending.userId === user.id && pending.courseId === course.id && isRecent) {
+        autoVerifyAttemptedRef.current = course.id;
+        void handleVerifyAndRestoreAccess(true);
+      }
+    } catch {
+      // Ignore malformed pending checkout
+    }
+  });
 
   if (isLoading) {
     return (
@@ -533,7 +578,7 @@ const CourseDetail = () => {
                       variant="ghost"
                       size="sm"
                       className="w-full text-xs text-muted-foreground hover:text-primary"
-                      onClick={handleVerifyAndRestoreAccess}
+                      onClick={() => void handleVerifyAndRestoreAccess(false)}
                       disabled={isVerifyingPayment}
                     >
                       {isVerifyingPayment ? "Verifying payment..." : "Already paid / amount deducted? Verify & Unlock"}
