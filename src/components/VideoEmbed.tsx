@@ -214,7 +214,15 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     }
 
     const handleFullScreenChange = () => {
-      setIsFullScreen(!!document.fullscreenElement);
+      const full = !!document.fullscreenElement;
+      setIsFullScreen(full);
+      if (!full) {
+        try {
+          (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
+        } catch {
+          // Ignore if orientation unlock is unsupported
+        }
+      }
     };
 
     document.addEventListener("fullscreenchange", handleFullScreenChange);
@@ -373,9 +381,21 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     if (!containerRef.current) return;
 
     if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().catch((err) => {
-        console.error(`Error entering full-screen mode: ${err.message}`);
-      });
+      containerRef.current
+        .requestFullscreen()
+        .then(() => {
+          try {
+            const orientation = screen.orientation as ScreenOrientation & {
+              lock?: (orientation: string) => Promise<void>;
+            };
+            orientation?.lock?.("landscape")?.catch(() => {});
+          } catch {
+            // Ignore if orientation lock is unsupported
+          }
+        })
+        .catch((err) => {
+          console.error(`Error entering full-screen mode: ${err.message}`);
+        });
     } else {
       document.exitFullscreen();
     }

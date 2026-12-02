@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { openRazorpayCheckout } from "@/lib/razorpay";
-import { ShieldCheck, Tag, X, ExternalLink, Loader2, CreditCard } from "lucide-react";
+import { ShieldCheck, Tag, X, ExternalLink, Loader2, CreditCard, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -49,6 +49,7 @@ export const CheckoutModal = ({
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isRazorpayOpen, setIsRazorpayOpen] = useState(false);
+  const [paymentConfirmed, setPaymentConfirmed] = useState<{ paymentId: string; amount: number } | null>(null);
 
   // Mandatory Terms Acceptance Checkbox
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -326,13 +327,17 @@ export const CheckoutModal = ({
             queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] }),
           ]);
 
-          toast.success(`🎉 Payment Successful! Welcome to ${course.title}.`, { id: "rzp-confirm" });
           setIsProcessingPayment(false);
-          onClose();
           setIsRazorpayOpen(false);
-          if (firstLessonId) {
-            navigate(`/courses/${course.id}/learn/${firstLessonId}`);
-          }
+          setPaymentConfirmed({ paymentId: razorpayPaymentId, amount: paidAmount });
+          toast.dismiss("rzp-confirm");
+          setTimeout(() => {
+            setPaymentConfirmed(null);
+            onClose();
+            if (firstLessonId) {
+              navigate(`/courses/${course.id}/learn/${firstLessonId}`);
+            }
+          }, 1500);
           return;
         } catch (err) {
           lastErr = err;
@@ -422,6 +427,39 @@ export const CheckoutModal = ({
       setIsProcessingPayment(false);
     }
   };
+
+  if (paymentConfirmed) {
+    return (
+      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-background p-6 text-center">
+        <div className="max-w-md w-full rounded-3xl border border-primary/20 bg-card p-8 shadow-2xl space-y-5">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600">
+            <CheckCircle2 className="h-12 w-12" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-bold font-serif">Payment Successful!</h2>
+            <p className="text-sm text-muted-foreground">
+              You are now enrolled in <span className="font-semibold text-foreground">{course.title}</span>.
+            </p>
+            <p className="text-xs font-mono text-muted-foreground">
+              ₹{paymentConfirmed.amount.toLocaleString()} • {paymentConfirmed.paymentId}
+            </p>
+          </div>
+          <Button
+            className="w-full h-11 rounded-xl font-semibold"
+            onClick={() => {
+              setPaymentConfirmed(null);
+              onClose();
+              if (firstLessonId) {
+                navigate(`/courses/${course.id}/learn/${firstLessonId}`);
+              }
+            }}
+          >
+            Opening Course...
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Dialog open={isOpen && !isRazorpayOpen} onOpenChange={(open) => { if (!open && !isProcessingPayment) onClose(); }}>

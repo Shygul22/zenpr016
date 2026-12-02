@@ -76,8 +76,9 @@ const LessonPlayer = () => {
     };
 
     const handleResize = () => {
-      // Only check DevTools-width heuristic on desktop viewports to avoid false positives on mobile/keyboards
-      const isDesktop = window.innerWidth >= 768;
+      // Only check DevTools-width heuristic on non-touch desktop viewports so mobile landscape rotation is always allowed
+      const isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+      const isDesktop = !isTouchDevice && window.innerWidth >= 768;
       if (isFocused && isDesktop && window.outerWidth - window.innerWidth > 160) {
         handleSecurityThreat("System inspection detected. Video hidden for privacy.");
       }

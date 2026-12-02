@@ -46,7 +46,7 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes cache stale time
       gcTime: 1000 * 60 * 30, // 30 minutes garbage collection time
-      refetchOnWindowFocus: false, // Prevents aggressive, slow refetching when focusing/clicking back to the tab
+      refetchOnWindowFocus: true, // Silent background refresh without skeleton blink
       refetchOnReconnect: true,
       retry: 1, // Fail fast on connection loss instead of loading indefinitely
     },
