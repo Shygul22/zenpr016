@@ -346,6 +346,8 @@ const CourseDetail = () => {
           queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
         ]);
         toast.success("Payment verified and course unlocked!");
+      } else if (result.secretMissing) {
+        toast.error("Razorpay verification is not configured on server (RAZORPAY_KEY_SECRET missing in Vercel).");
       } else {
         toast.info("No completed payment found yet. If amount was deducted, please submit a ticket in Support & Refunds.");
       }

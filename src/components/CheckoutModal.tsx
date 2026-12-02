@@ -292,7 +292,7 @@ export const CheckoutModal = ({
           ]);
 
           if (paymentError) {
-            console.error("Payment recording error:", paymentError);
+            throw paymentError;
           }
           if (enrollError) throw enrollError;
 
