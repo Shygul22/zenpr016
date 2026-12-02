@@ -328,14 +328,25 @@ const CourseDetail = () => {
       };
 
       if (result.verified && result.paymentId) {
+        const { data: alreadyLogged } = await supabase
+          .from("payments")
+          .select("id")
+          .eq("user_id", user.id)
+          .ilike("payment_method", `%${result.paymentId}%`)
+          .maybeSingle();
+
         await Promise.all([
-          supabase.from("payments").insert({
-            user_id: user.id,
-            course_id: course.id,
-            amount: result.amountInr ?? Number(course.price || 0),
-            status: "completed",
-            payment_method: `Razorpay (${result.paymentId})`,
-          }),
+          ...(alreadyLogged
+            ? []
+            : [
+                supabase.from("payments").insert({
+                  user_id: user.id,
+                  course_id: course.id,
+                  amount: result.amountInr ?? Number(course.price || 0),
+                  status: "completed",
+                  payment_method: `Razorpay (${result.paymentId})`,
+                }),
+              ]),
           supabase
             .from("enrollments")
             .upsert({ user_id: user.id, course_id: course.id }, { onConflict: "user_id,course_id" }),

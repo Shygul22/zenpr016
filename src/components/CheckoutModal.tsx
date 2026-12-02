@@ -273,14 +273,25 @@ export const CheckoutModal = ({
       let lastErr: unknown = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
+          const { data: existingPay } = await supabase
+            .from("payments")
+            .select("id")
+            .eq("user_id", user.id)
+            .ilike("payment_method", `%${razorpayPaymentId}%`)
+            .maybeSingle();
+
           const [{ error: paymentError }, { data: enrollmentRow, error: enrollError }] = await Promise.all([
-            supabase.from("payments").insert({
-              user_id: user.id,
-              course_id: course.id,
-              amount: paidAmount,
-              status: "completed",
-              payment_method: paymentMethodStr,
-            }),
+            ...(existingPay
+              ? [{ error: null }]
+              : [
+                  supabase.from("payments").insert({
+                    user_id: user.id,
+                    course_id: course.id,
+                    amount: paidAmount,
+                    status: "completed",
+                    payment_method: paymentMethodStr,
+                  }),
+                ]),
             supabase
               .from("enrollments")
               .upsert(
