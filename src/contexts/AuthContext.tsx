@@ -196,7 +196,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       localStorage.setItem("custom_user", JSON.stringify(newProfile));
-      await syncProfile(newProfile);
+      await syncProfile(newProfile, true);
     }
   }, [syncProfile, queryClient]);
 
@@ -205,14 +205,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const initAuth = async () => {
       try {
-        // 1. Instant hydration from encrypted localStorage cache for fast opening
-        const cachedAuth = await getEncryptedItem<{
+        // 1. Start cache hydration and live session check in parallel
+        const cachePromise = getEncryptedItem<{
           user: UserProfile;
           isAdmin: boolean;
           status: string | null;
           rejectionReason: string | null;
         }>("auth_cache");
 
+        const sessionPromise = supabase.auth.getSession();
+        const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) =>
+          setTimeout(() => resolve({ data: { session: null } }), 3500)
+        );
+
+        const cachedAuth = await cachePromise;
         if (isMounted && cachedAuth?.user) {
           setUser(cachedAuth.user);
           setIsAdmin(!!cachedAuth.isAdmin);
@@ -221,11 +227,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setLoading(false);
         }
 
-        // 2. Refresh live session & profile in background (with 5s timeout guard on refresh)
-        const sessionPromise = supabase.auth.getSession();
-        const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) =>
-          setTimeout(() => resolve({ data: { session: null } }), 5000)
-        );
+        // 2. Refresh live session & profile in background (with 3.5s timeout guard)
         const { data: { session: activeSession } } = await Promise.race([
           sessionPromise,
           timeoutPromise,
@@ -242,15 +244,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const storedUser = localStorage.getItem("custom_user");
         if (storedUser) {
           const parsedUser = JSON.parse(storedUser);
-          const { data: profile } = await supabase
+          const { data: profile, error: profileError } = await supabase
             .from("profiles")
             .select("*")
             .eq("id", parsedUser.id)
             .maybeSingle();
 
           if (profile) {
-            await syncProfile(profile);
-          } else {
+            localStorage.setItem("custom_user", JSON.stringify(profile));
+            await syncProfile(profile, true);
+          } else if (!profileError) {
+            // Only clear local session if profile is confirmed missing, not on transient network errors
             localStorage.removeItem("custom_user");
             await syncProfile(null);
           }
@@ -259,8 +263,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
       } catch (err) {
         console.error("Error initializing auth:", err);
-        localStorage.removeItem("custom_user");
-        await syncProfile(null);
+        if (!localStorage.getItem("custom_user")) {
+          await syncProfile(null);
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -309,7 +314,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       localStorage.setItem("custom_user", JSON.stringify(profile));
-      await syncProfile(profile);
+      await syncProfile(profile, true);
 
       return { data: profile, error: null };
     } catch (err: unknown) {
@@ -370,7 +375,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       localStorage.setItem("custom_user", JSON.stringify(newProfile));
-      await syncProfile(newProfile);
+      await syncProfile(newProfile, true);
 
       return { data: newProfile, error: null };
     } catch (err: unknown) {
@@ -422,7 +427,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       .maybeSingle();
     if (latest) {
       localStorage.setItem("custom_user", JSON.stringify(latest));
-      await syncProfile(latest);
+      await syncProfile(latest, true);
     }
   }, [user?.id, syncProfile]);
 
