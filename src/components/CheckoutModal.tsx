@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,7 @@ export const CheckoutModal = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isRazorpayOpen, setIsRazorpayOpen] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState<{ paymentId: string; amount: number } | null>(null);
+  const hasFinalizedRef = useRef(false);
 
   // Mandatory Terms Acceptance Checkbox
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -94,9 +95,11 @@ export const CheckoutModal = ({
     };
 
     if (isOpen) {
+      hasFinalizedRef.current = false;
       fetchSettings();
     } else {
       toast.dismiss("rzp-confirm");
+      hasFinalizedRef.current = false;
       setCouponInput("");
       setAppliedCoupon(null);
       setAcceptedTerms(false);
@@ -202,71 +205,11 @@ export const CheckoutModal = ({
     toast.info("Coupon removed");
   };
 
-  // Payment Execution
-  const handleProceedToPayment = async () => {
-    if (!acceptedTerms) {
-      toast.error("Please accept the Terms of Service, Refund Policy, and Privacy Policy to proceed.");
-      return;
-    }
+  const finalizeEnrollment = useCallback(
+    async (razorpayPaymentId: string, paidAmount: number) => {
+      if (hasFinalizedRef.current) return;
+      hasFinalizedRef.current = true;
 
-    if (finalTotal <= 0) {
-      // Free or 100% discounted course
-      setIsProcessingPayment(true);
-      try {
-        const { error: enrollError } = await supabase.from("enrollments").upsert(
-          {
-            user_id: user.id,
-            course_id: course.id,
-          },
-          { onConflict: "user_id,course_id" }
-        );
-
-        if (enrollError) throw enrollError;
-
-        const { error: paymentError } = await supabase.from("payments").insert({
-          user_id: user.id,
-          course_id: course.id,
-          amount: 0,
-          status: "completed",
-          payment_method: appliedCoupon ? `Coupon 100% (${appliedCoupon.code})` : "Free Enrollment",
-        });
-
-        if (paymentError) {
-          console.error("Free payment record error:", paymentError);
-        }
-
-        queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] });
-        queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] });
-        queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] });
-        queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] });
-        queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] });
-        queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
-
-        toast.success(`🎉 Congratulations! You are enrolled in ${course.title}.`);
-        onClose();
-
-        if (firstLessonId) {
-          navigate(`/courses/${course.id}/learn/${firstLessonId}`);
-        }
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        toast.error("Enrollment failed: " + message);
-      } finally {
-        setIsProcessingPayment(false);
-      }
-      return;
-    }
-
-    if (finalTotal > 0 && finalTotal < 1) {
-      toast.error("Minimum payable amount for online payment is ₹1.");
-      return;
-    }
-
-    // Razorpay Paid Checkout
-    setIsProcessingPayment(true);
-    setIsRazorpayOpen(true);
-
-    const finalizeEnrollment = async (razorpayPaymentId: string, paidAmount: number) => {
       const paymentMethodStr = appliedCoupon
         ? `Razorpay (${razorpayPaymentId}) [Coupon: ${appliedCoupon.code}]`
         : `Razorpay (${razorpayPaymentId})`;
@@ -350,8 +293,134 @@ export const CheckoutModal = ({
           }
         }
       }
+      hasFinalizedRef.current = false;
       throw lastErr;
+    },
+    [appliedCoupon, course.id, firstLessonId, navigate, onClose, queryClient, user.id]
+  );
+
+  // Auto-verify immediately when returning from external UPI app (GPay/PhonePe/Paytm) or while Razorpay modal is open
+  useEffect(() => {
+    if (!isOpen || !isRazorpayOpen || hasFinalizedRef.current) return;
+
+    let isChecking = false;
+    let isMounted = true;
+
+    const checkLivePayment = async () => {
+      if (!isMounted || isChecking || hasFinalizedRef.current) return;
+      isChecking = true;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const resp = await fetch("/api/razorpay-verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            email: user.email,
+            courseId: course.id,
+            userId: user.id,
+          }),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as { verified?: boolean; paymentId?: string; amountInr?: number };
+          if (isMounted && data.verified && data.paymentId && !hasFinalizedRef.current) {
+            toast.loading("Confirming enrollment...", { id: "rzp-confirm" });
+            await finalizeEnrollment(data.paymentId, data.amountInr ?? finalTotal);
+          }
+        }
+      } catch {
+        // Ignore transient timeout while user is still paying
+      } finally {
+        clearTimeout(timer);
+        isChecking = false;
+      }
     };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        void checkLivePayment();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    const pollInterval = setInterval(() => {
+      void checkLivePayment();
+    }, 4000);
+
+    return () => {
+      isMounted = false;
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      clearInterval(pollInterval);
+    };
+  }, [isOpen, isRazorpayOpen, user.email, user.id, course.id, finalTotal, finalizeEnrollment]);
+
+  // Payment Execution
+  const handleProceedToPayment = async () => {
+    if (!acceptedTerms) {
+      toast.error("Please accept the Terms of Service, Refund Policy, and Privacy Policy to proceed.");
+      return;
+    }
+
+    if (finalTotal <= 0) {
+      // Free or 100% discounted course
+      setIsProcessingPayment(true);
+      try {
+        const { error: enrollError } = await supabase.from("enrollments").upsert(
+          {
+            user_id: user.id,
+            course_id: course.id,
+          },
+          { onConflict: "user_id,course_id" }
+        );
+
+        if (enrollError) throw enrollError;
+
+        const { error: paymentError } = await supabase.from("payments").insert({
+          user_id: user.id,
+          course_id: course.id,
+          amount: 0,
+          status: "completed",
+          payment_method: appliedCoupon ? `Coupon 100% (${appliedCoupon.code})` : "Free Enrollment",
+        });
+
+        if (paymentError) {
+          console.error("Free payment record error:", paymentError);
+        }
+
+        queryClient.invalidateQueries({ queryKey: ["enrollment", course.id, user.id] });
+        queryClient.invalidateQueries({ queryKey: ["enrollments", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["admin-enrollment-counts"] });
+
+        toast.success(`🎉 Congratulations! You are enrolled in ${course.title}.`);
+        onClose();
+
+        if (firstLessonId) {
+          navigate(`/courses/${course.id}/learn/${firstLessonId}`);
+        }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        toast.error("Enrollment failed: " + message);
+      } finally {
+        setIsProcessingPayment(false);
+      }
+      return;
+    }
+
+    if (finalTotal > 0 && finalTotal < 1) {
+      toast.error("Minimum payable amount for online payment is ₹1.");
+      return;
+    }
+
+    // Razorpay Paid Checkout
+    hasFinalizedRef.current = false;
+    setIsProcessingPayment(true);
+    setIsRazorpayOpen(true);
 
     localStorage.setItem(
       "ott_pending_checkout",
