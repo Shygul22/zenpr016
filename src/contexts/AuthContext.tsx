@@ -401,20 +401,26 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const signOut = async () => {
+    // Clear local auth state immediately so logout is instant and works even offline
+    resetStorageSection("auth");
+    resetStorageSection("rate_limits");
+    removeFastCookie("ott_is_admin");
+    removeFastCookie("ott_status");
+    localStorage.removeItem("ott_pending_checkout");
+    setSession(null);
+    await syncProfile(null);
+    queryClient.clear();
+
     try {
-      await supabase.auth.signOut();
-      resetStorageSection("auth");
-      resetStorageSection("rate_limits");
-      removeFastCookie("ott_is_admin");
-      removeFastCookie("ott_status");
-      await syncProfile(null);
-      toast.success("Logged out successfully!");
+      await Promise.race([
+        supabase.auth.signOut(),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
     } catch (error) {
-      console.error("Error during signOut:", error);
-    } finally {
-      queryClient.clear();
-      setSession(null);
+      console.error("Error during remote signOut:", error);
     }
+
+    toast.success("Logged out successfully!");
   };
 
 

@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { format } from "date-fns";
-import { User, Mail, Calendar, ShieldCheck, Phone } from "lucide-react";
+import { User, Mail, Calendar, ShieldCheck, Phone, Bug, ExternalLink } from "lucide-react";
 
 const Profile = () => {
   const { user, isAdmin, refreshProfile } = useAuth();
@@ -245,6 +245,30 @@ const Profile = () => {
                 disabled={isUpdating || (name === (profile?.name || "") && phone === (profile?.phone || ""))}
               >
                 {isUpdating ? "Saving..." : "Save Changes"}
+              </Button>
+            </CardFooter>
+          </Card>
+
+          <Card className="border-none shadow-lg">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg font-serif flex items-center gap-2">
+                <Bug className="h-5 w-5 text-primary" />
+                Bug &amp; Suggestions
+              </CardTitle>
+              <CardDescription>
+                Found a bug or have a feature idea? Share your feedback with us.
+              </CardDescription>
+            </CardHeader>
+            <CardFooter className="pt-0 pb-5">
+              <Button asChild variant="outline" className="w-full gap-2">
+                <a
+                  href="https://forms.gle/pgF3y7YnCaSUauWp7"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Bug &amp; Suggest</span>
+                  <ExternalLink className="h-4 w-4" />
+                </a>
               </Button>
             </CardFooter>
           </Card>

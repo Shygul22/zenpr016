@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -83,54 +84,56 @@ const Dashboard = () => {
     },
   });
 
-  const { data: lessonCounts } = useQuery({
-    queryKey: ["lesson-counts"],
+  const { data: lessonsMeta } = useQuery({
+    queryKey: ["lessons-meta"],
     queryFn: async () => {
-      const { data } = await supabase.from("lessons").select("course_id");
-      const counts: Record<string, number> = {};
-      data?.forEach((l) => (counts[l.course_id] = (counts[l.course_id] || 0) + 1));
-      return counts;
+      const { data, error } = await supabase.from("lessons").select("id, course_id");
+      if (error) throw error;
+      return data;
     },
   });
 
-  const enrolledIds = enrolledCourses?.map((c) => c.id) || [];
+  const lessonCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    lessonsMeta?.forEach((l) => {
+      counts[l.course_id] = (counts[l.course_id] || 0) + 1;
+    });
+    return counts;
+  }, [lessonsMeta]);
 
-  const { data: progressMap } = useQuery({
-    queryKey: ["all-progress", user?.id, enrolledIds.join(",")],
-    enabled: !!user && enrolledIds.length > 0,
+  const { data: completedLessons } = useQuery({
+    queryKey: ["completed-lessons", user?.id],
+    enabled: !!user,
     queryFn: async () => {
-      const [{ data: progress }, { data: lessons }] = await Promise.all([
-        supabase
-          .from("lesson_progress")
-          .select("lesson_id, completed")
-          .eq("user_id", user!.id)
-          .eq("completed", true),
-        supabase
-          .from("lessons")
-          .select("id, course_id")
-          .in("course_id", enrolledIds),
-      ]);
-
-      const lessonToCourse: Record<string, string> = {};
-      lessons?.forEach((l) => (lessonToCourse[l.id] = l.course_id));
-
-      const courseProgress: Record<string, { completed: number; total: number }> = {};
-      lessons?.forEach((l) => {
-        if (!courseProgress[l.course_id]) courseProgress[l.course_id] = { completed: 0, total: 0 };
-        courseProgress[l.course_id].total++;
-      });
-      progress?.forEach((p) => {
-        const cid = lessonToCourse[p.lesson_id];
-        if (cid && p.completed && courseProgress[cid]) courseProgress[cid].completed++;
-      });
-
-      const result: Record<string, number> = {};
-      Object.entries(courseProgress).forEach(([cid, { completed, total }]) => {
-        result[cid] = total > 0 ? (completed / total) * 100 : 0;
-      });
-      return result;
+      const { data, error } = await supabase
+        .from("lesson_progress")
+        .select("lesson_id")
+        .eq("user_id", user!.id)
+        .eq("completed", true);
+      if (error) throw error;
+      return data.map((p) => p.lesson_id);
     },
   });
+
+  const progressMap = useMemo(() => {
+    if (!enrolledCourses?.length || !lessonsMeta?.length || !completedLessons) return undefined;
+    const enrolledSet = new Set(enrolledCourses.map((c) => c.id));
+    const completedSet = new Set(completedLessons);
+    const courseProgress: Record<string, { completed: number; total: number }> = {};
+
+    lessonsMeta.forEach((l) => {
+      if (!enrolledSet.has(l.course_id)) return;
+      if (!courseProgress[l.course_id]) courseProgress[l.course_id] = { completed: 0, total: 0 };
+      courseProgress[l.course_id].total++;
+      if (completedSet.has(l.id)) courseProgress[l.course_id].completed++;
+    });
+
+    const result: Record<string, number> = {};
+    Object.entries(courseProgress).forEach(([cid, { completed, total }]) => {
+      result[cid] = total > 0 ? (completed / total) * 100 : 0;
+    });
+    return result;
+  }, [enrolledCourses, lessonsMeta, completedLessons]);
 
   return (
     <div className="min-h-screen pb-20 md:pb-0">
@@ -162,8 +165,14 @@ const Dashboard = () => {
 
           {isLoading ? (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2].map((i) => (
-                <div key={i} className="aspect-[4/3] animate-pulse rounded-2xl glass-card bg-muted/40" />
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="rounded-2xl glass-card border border-border/40 p-4 space-y-4 animate-pulse">
+                  <div className="aspect-video w-full rounded-xl bg-muted/70" />
+                  <div className="space-y-2">
+                    <div className="h-5 w-3/4 rounded-md bg-muted/70" />
+                    <div className="h-4 w-full rounded-md bg-muted/50" />
+                  </div>
+                </div>
               ))}
             </div>
           ) : isError ? (

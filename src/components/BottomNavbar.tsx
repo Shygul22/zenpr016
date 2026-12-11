@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { BookOpen, User, Receipt, Menu, Library, LayoutDashboard, HelpCircle } from "lucide-react";
+import { BookOpen, User, Receipt, Menu, Library, LayoutDashboard, HelpCircle, LogOut } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -18,8 +19,10 @@ export const BottomNavbar = () => {
   const { user, isAdmin, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const handleSignOut = async () => {
+    setSheetOpen(false);
     await signOut();
     navigate("/");
   };
@@ -58,7 +61,7 @@ export const BottomNavbar = () => {
         })}
 
         {/* More Menu */}
-        <Sheet>
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger asChild>
             <button className="flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl text-muted-foreground hover:text-foreground hover:bg-white/30 dark:hover:bg-white/5 transition-all duration-300">
               <Menu className="h-5 w-5" />
@@ -131,6 +134,7 @@ export const BottomNavbar = () => {
                     onClick={handleSignOut}
                     className="p-3.5 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center gap-2 hover:bg-destructive/20 transition-all col-span-2 mt-2 font-medium"
                   >
+                    <LogOut className="h-4 w-4" />
                     <span>Sign Out</span>
                   </button>
                 </>

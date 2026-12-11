@@ -395,7 +395,7 @@ export const CheckoutModal = ({
             setIsProcessingPayment(false);
             // If user exited mid-flow after UPI/bank deducted amount, verify in background with timeout
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 4000);
+            const timer = setTimeout(() => controller.abort(), 8000);
             try {
               const resp = await fetch("/api/razorpay-verify", {
                 method: "POST",
@@ -407,9 +407,11 @@ export const CheckoutModal = ({
                   userId: user.id,
                 }),
               });
-              const data = (await resp.json()) as { verified?: boolean; paymentId?: string; amountInr?: number };
-              if (data.verified && data.paymentId) {
-                await finalizeEnrollment(data.paymentId, data.amountInr ?? finalTotal);
+              if (resp.ok) {
+                const data = (await resp.json()) as { verified?: boolean; paymentId?: string; amountInr?: number };
+                if (data.verified && data.paymentId) {
+                  await finalizeEnrollment(data.paymentId, data.amountInr ?? finalTotal);
+                }
               }
             } catch {
               // Ignore timeout/offline

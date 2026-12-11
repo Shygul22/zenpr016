@@ -49,26 +49,51 @@ declare global {
   }
 }
 
+let razorpayScriptPromise: Promise<boolean> | null = null;
+
 /**
- * Dynamically loads the Razorpay checkout script
+ * Dynamically loads the Razorpay checkout script (deduplicated with 12s timeout)
  */
 export const loadRazorpayScript = (): Promise<boolean> => {
-  return new Promise((resolve) => {
-    if (typeof window !== "undefined" && window.Razorpay) {
-      resolve(true);
-      return;
+  if (typeof window !== "undefined" && window.Razorpay) {
+    return Promise.resolve(true);
+  }
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    const script = existingScript || document.createElement("script");
+    if (!existingScript) {
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
     }
 
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => {
-      script.remove();
-      resolve(false);
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      if (!ok) {
+        script.remove();
+        razorpayScriptPromise = null;
+      }
+      resolve(ok);
     };
-    document.body.appendChild(script);
+
+    const timeoutId = setTimeout(() => finish(false), 12_000);
+    script.addEventListener("load", () => finish(Boolean(window.Razorpay)), { once: true });
+    script.addEventListener("error", () => finish(false), { once: true });
+
+    if (!existingScript) {
+      document.body.appendChild(script);
+    }
   });
+
+  return razorpayScriptPromise;
 };
 
 /**

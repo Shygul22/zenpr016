@@ -19,7 +19,7 @@ import { format } from "date-fns";
 const Fees = () => {
   const { user } = useAuth();
 
-  const { data: payments, isLoading } = useQuery({
+  const { data: payments, isLoading, isError, refetch } = useQuery({
     queryKey: ["user-payments", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -101,6 +101,11 @@ const Fees = () => {
             <div className="p-0">
               {isLoading ? (
                 <div className="p-8 text-center text-muted-foreground animate-pulse">Loading history...</div>
+              ) : isError ? (
+                <div className="p-8 text-center space-y-3">
+                  <p className="text-sm text-muted-foreground">Unable to load payment history.</p>
+                  <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
+                </div>
               ) : (
                 <Table>
                   <TableHeader>

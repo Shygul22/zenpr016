@@ -56,7 +56,11 @@ const LessonPlayer = () => {
     const handleFocus = () => {
       if (lockoutTimer === 0) setIsFocused(true);
     };
-    const handleBlur = () => setIsFocused(false);
+    const handleBlur = () => {
+      // Clicking inside an embedded video iframe (e.g. Google Drive) blurs the parent window
+      if (document.activeElement?.tagName === "IFRAME") return;
+      setIsFocused(false);
+    };
     
     const handleSecurityThreat = (message: string) => {
       setSecurityAlert(message);
@@ -107,7 +111,7 @@ const LessonPlayer = () => {
     };
   }, [isFocused, securityAlert, lockoutTimer]);
 
-  const { data: course, isLoading: isCourseLoading } = useQuery({
+  const { data: course, isLoading: isCourseLoading, isError: isCourseError, refetch: refetchCourse } = useQuery({
     queryKey: ["course", courseId],
     enabled: !!courseId,
     initialData: () => queryClient.getQueryData(["course", courseId]),
@@ -133,7 +137,7 @@ const LessonPlayer = () => {
     },
   });
 
-  const { data: lessons, isLoading: isLessonsLoading } = useQuery({
+  const { data: lessons, isLoading: isLessonsLoading, isError: isLessonsError, refetch: refetchLessons } = useQuery({
     queryKey: ["lessons", courseId],
     enabled: !!courseId,
     initialData: () => queryClient.getQueryData(["lessons", courseId]),
@@ -225,6 +229,19 @@ const LessonPlayer = () => {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (isCourseError || isLessonsError) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center text-center p-4 space-y-4">
+        <ShieldAlert className="h-12 w-12 text-destructive" />
+        <h2 className="text-xl font-bold">Unable to load lesson</h2>
+        <p className="text-sm text-muted-foreground max-w-sm">
+          The server took too long to respond. Please check your connection and try again.
+        </p>
+        <Button onClick={() => { refetchCourse(); refetchLessons(); }}>Retry</Button>
       </div>
     );
   }

@@ -3,7 +3,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 import { BookOpen, Users, GraduationCap, ChevronRight, Receipt, ClipboardCheck, MessageSquare, Megaphone } from "lucide-react";
-import { supportRequestsTable } from "@/lib/supportRequests";
 
 const AdminDashboard = () => {
   const { data: courseCount } = useQuery({
@@ -25,11 +24,18 @@ const AdminDashboard = () => {
   const { data: pendingSupportCount } = useQuery({
     queryKey: ["admin-pending-support-count"],
     queryFn: async () => {
-      const { data, error } = await supportRequestsTable()
-        .select("id, status")
-        .order("created_at", { ascending: false });
-      if (error || !data) return null;
-      return data.filter((r) => r.status === "pending" || r.status === "in_review").length;
+      const { count, error } = await (supabase as unknown as {
+        from: (table: string) => {
+          select: (cols: string, opts: { count: "exact"; head: true }) => {
+            in: (col: string, vals: string[]) => Promise<{ count: number | null; error: Error | null }>;
+          };
+        };
+      })
+        .from("support_requests")
+        .select("*", { count: "exact", head: true })
+        .in("status", ["pending", "in_review"]);
+      if (error) return null;
+      return count || 0;
     },
   });
 

@@ -25,5 +25,6 @@ export const getFastCookie = (name: string): string | null => {
 
 export const removeFastCookie = (name: string): void => {
   if (typeof document === "undefined") return;
-  document.cookie = `${encodeURIComponent(name)}=; path=/; max-age=0; SameSite=Lax`;
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${encodeURIComponent(name)}=; path=/; max-age=0; SameSite=Lax${secure}`;
 };

@@ -142,11 +142,16 @@ const AdminPayments = () => {
 
   // Save additional fee
   const handleSaveFeeSettings = async () => {
+    const parsedFee = Number(feeForm.additional_fee);
+    if (!Number.isFinite(parsedFee) || parsedFee < 0) {
+      toast.error("Additional fee must be a valid non-negative number");
+      return;
+    }
     try {
       const { error } = await settingsTable().upsert({
         id: "global",
-        additional_fee: Number(feeForm.additional_fee || 0),
-        additional_fee_label: feeForm.additional_fee_label,
+        additional_fee: parsedFee,
+        additional_fee_label: feeForm.additional_fee_label.trim() || "Platform & Processing Fee",
       });
 
       if (error) throw error;

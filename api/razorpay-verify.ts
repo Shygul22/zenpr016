@@ -43,16 +43,40 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
+  const cleanEmail = email?.trim().toLowerCase();
+  if (!paymentId && (!courseId || (!userId && !cleanEmail))) {
+    res.status(400).json({ verified: false, error: "paymentId or courseId with userId/email is required" });
+    return;
+  }
+
+  const fetchWithTimeout = async (url: string, auth: string) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
+    try {
+      return await fetch(url, {
+        headers: { Authorization: `Basic ${auth}` },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
   try {
     const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
 
     if (paymentId && paymentId.startsWith("pay_")) {
-      const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
-        headers: { Authorization: `Basic ${auth}` },
-      });
+      const r = await fetchWithTimeout(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, auth);
       if (r.ok) {
         const p = (await r.json()) as RazorpayPaymentEntity;
-        if (p.status === "captured" || p.status === "authorized") {
+        const isPaid = p.status === "captured" || p.status === "authorized";
+        const courseMatches = !courseId || !p.notes?.course_id || p.notes.course_id === courseId;
+        const userMatches =
+          (!userId && !cleanEmail) ||
+          (userId && p.notes?.user_id === userId) ||
+          (cleanEmail && p.email?.trim().toLowerCase() === cleanEmail);
+
+        if (isPaid && courseMatches && userMatches) {
           res.status(200).json({
             verified: true,
             paymentId: p.id,
@@ -64,9 +88,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     // Search recent Razorpay payments for matching course_id + user/email
-    const listResp = await fetch("https://api.razorpay.com/v1/payments?count=25", {
-      headers: { Authorization: `Basic ${auth}` },
-    });
+    const listResp = await fetchWithTimeout("https://api.razorpay.com/v1/payments?count=25", auth);
 
     if (!listResp.ok) {
       res.status(listResp.status).json({ verified: false, error: "Unable to query Razorpay payments" });
@@ -74,7 +96,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     const listData = (await listResp.json()) as { items?: RazorpayPaymentEntity[] };
-    const cleanEmail = email?.trim().toLowerCase();
 
     const matched = (listData.items || []).find((p) => {
       const isPaid = p.status === "captured" || p.status === "authorized";
@@ -97,7 +118,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     res.status(200).json({ verified: false });
   } catch (err: unknown) {
-    res.status(500).json({
+    const isTimeout = err instanceof Error && err.name === "AbortError";
+    res.status(isTimeout ? 504 : 500).json({
       verified: false,
       error: err instanceof Error ? err.message : "Failed to verify Razorpay payment",
     });

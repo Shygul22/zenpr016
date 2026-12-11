@@ -21,9 +21,9 @@ import {
 import { toast } from "sonner";
 
 const getEmbedUrl = (url: string): string | null => {
-  // YouTube
+  // YouTube (watch, embed, live, shorts, youtu.be)
   const ytMatch = url.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   );
   if (ytMatch) return `https://www.youtube.com/embed/${ytMatch[1]}`;
 
@@ -141,24 +141,42 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     setCurrentTime(0);
     setDuration(0);
 
+    let isMounted = true;
+    let checkVimeo: ReturnType<typeof setInterval> | undefined;
+    let driveTimeout: ReturnType<typeof setTimeout> | undefined;
+
     if (isYouTube) {
       if (!window.YT) {
-        const tag = document.createElement("script");
-        tag.src = "https://www.youtube.com/iframe_api";
-        const firstScriptTag = document.getElementsByTagName("script")[0];
-        firstScriptTag.parentNode?.insertBefore(tag, firstScriptTag);
+        const existingScript = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+        if (!existingScript) {
+          const tag = document.createElement("script");
+          tag.src = "https://www.youtube.com/iframe_api";
+          const firstScriptTag = document.getElementsByTagName("script")[0];
+          firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+        }
       }
 
       const initYTPlayer = () => {
-        if (playerRef.current) playerRef.current.destroy();
+        if (!isMounted) return;
+        const iframeEl = document.getElementById(iframeId.current);
+        if (!iframeEl) return;
+        if (playerRef.current?.destroy) {
+          try {
+            playerRef.current.destroy();
+          } catch {
+            // Ignore destroy errors on stale iframe
+          }
+        }
         playerRef.current = new window.YT.Player(iframeId.current, {
           events: {
             onReady: (event: YouTubePlayerEvent) => {
+              if (!isMounted) return;
               setIsPlayerReady(true);
               const dur = event.target.getDuration();
               if (dur && dur > 0) setDuration(dur);
             },
             onStateChange: (event: YouTubePlayerEvent) => {
+              if (!isMounted) return;
               if (event.data === window.YT.PlayerState.PLAYING) {
                 setIsPlaying(true);
                 const dur = playerRef.current?.getDuration?.();
@@ -174,43 +192,56 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
       };
 
       if (window.YT && window.YT.Player) initYTPlayer();
-      else window.onYouTubeIframeAPIReady = initYTPlayer;
+      else {
+        const prevReady = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+          prevReady?.();
+          initYTPlayer();
+        };
+      }
     }
 
     if (isVimeo) {
       if (!window.Vimeo) {
-        const tag = document.createElement("script");
-        tag.src = "https://player.vimeo.com/api/player.js";
-        const firstScriptTag = document.getElementsByTagName("script")[0];
-        firstScriptTag.parentNode?.insertBefore(tag, firstScriptTag);
+        const existingScript = document.querySelector('script[src="https://player.vimeo.com/api/player.js"]');
+        if (!existingScript) {
+          const tag = document.createElement("script");
+          tag.src = "https://player.vimeo.com/api/player.js";
+          const firstScriptTag = document.getElementsByTagName("script")[0];
+          firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+        }
       }
 
       const initVimeoPlayer = () => {
+        if (!isMounted) return;
         const iframe = document.getElementById(iframeId.current) as HTMLIFrameElement;
         if (!iframe) return;
         vimeoPlayerRef.current = new window.Vimeo.Player(iframe);
-        vimeoPlayerRef.current.on("play", () => setIsPlaying(true));
-        vimeoPlayerRef.current.on("pause", () => setIsPlaying(false));
-        vimeoPlayerRef.current.on("ended", () => setIsPlaying(false));
+        vimeoPlayerRef.current.on("play", () => isMounted && setIsPlaying(true));
+        vimeoPlayerRef.current.on("pause", () => isMounted && setIsPlaying(false));
+        vimeoPlayerRef.current.on("ended", () => isMounted && setIsPlaying(false));
         vimeoPlayerRef.current.ready().then(() => {
+          if (!isMounted) return;
           setIsPlayerReady(true);
-          vimeoPlayerRef.current.getDuration().then((d: number) => setDuration(d));
+          vimeoPlayerRef.current?.getDuration().then((d: number) => isMounted && setDuration(d));
         });
       };
 
       if (window.Vimeo) initVimeoPlayer();
       else {
-        const checkVimeo = setInterval(() => {
+        checkVimeo = setInterval(() => {
           if (window.Vimeo) {
             initVimeoPlayer();
-            clearInterval(checkVimeo);
+            if (checkVimeo) clearInterval(checkVimeo);
           }
         }, 100);
       }
     }
 
     if (isDrive) {
-      setTimeout(() => setIsPlayerReady(true), 1500);
+      driveTimeout = setTimeout(() => {
+        if (isMounted) setIsPlayerReady(true);
+      }, 1500);
     }
 
     const handleFullScreenChange = () => {
@@ -228,8 +259,25 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     document.addEventListener("fullscreenchange", handleFullScreenChange);
 
     return () => {
-      if (playerRef.current?.destroy) playerRef.current.destroy();
-      if (vimeoPlayerRef.current?.destroy) vimeoPlayerRef.current.destroy();
+      isMounted = false;
+      if (checkVimeo) clearInterval(checkVimeo);
+      if (driveTimeout) clearTimeout(driveTimeout);
+      if (playerRef.current?.destroy) {
+        try {
+          playerRef.current.destroy();
+        } catch {
+          // Ignore destroy errors
+        }
+        playerRef.current = null;
+      }
+      if (vimeoPlayerRef.current?.destroy) {
+        try {
+          vimeoPlayerRef.current.destroy();
+        } catch {
+          // Ignore destroy errors
+        }
+        vimeoPlayerRef.current = null;
+      }
       document.removeEventListener("fullscreenchange", handleFullScreenChange);
     };
   }, [url, isYouTube, isVimeo, isDrive]);
@@ -411,7 +459,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     toast.success(`Speed: ${speed}x`);
   };
 
-  // Seek bar mouse click / drag logic
+  // Seek bar pointer click / drag logic (supports both mouse and mobile touch)
   const calculateTimeFromEvent = (clientX: number) => {
     if (!progressBarRef.current || duration <= 0) return 0;
     const rect = progressBarRef.current.getBoundingClientRect();
@@ -420,27 +468,29 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
     return percent * duration;
   };
 
-  const handleProgressBarMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleProgressBarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     setIsScrubbing(true);
     const target = calculateTimeFromEvent(e.clientX);
     seekToTime(target);
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
+    const onPointerMove = (moveEvent: PointerEvent) => {
       const movedTarget = calculateTimeFromEvent(moveEvent.clientX);
       setCurrentTime(movedTarget);
     };
 
-    const onMouseUp = (upEvent: MouseEvent) => {
+    const onPointerUp = (upEvent: PointerEvent) => {
       setIsScrubbing(false);
       const finalTarget = calculateTimeFromEvent(upEvent.clientX);
       seekToTime(finalTarget);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
     };
 
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
   };
 
   const handleProgressBarMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -496,8 +546,10 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
   // URL parameters for background player
   let embedUrl = rawEmbedUrl;
   const separator = embedUrl.includes("?") ? "&" : "?";
-  if (isYouTube)
-    embedUrl += `${separator}enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&autoplay=1&mute=1`;
+  if (isYouTube) {
+    const origin = typeof window !== "undefined" ? `&origin=${encodeURIComponent(window.location.origin)}` : "";
+    embedUrl += `${separator}enablejsapi=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&autoplay=1&mute=1${origin}`;
+  }
   if (isVimeo) embedUrl += `${separator}background=1&autoplay=1&muted=1&controls=0`;
   if (isDrive) embedUrl += `${separator}autoplay=1`;
 
@@ -549,7 +601,7 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
       )}
 
       {/* Player IFrame */}
-      <div className="absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 overflow-hidden" key={url}>
         <iframe
           id={iframeId.current}
           src={embedUrl}
@@ -582,10 +634,10 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
           {/* 1. YouTube-Style Scrubbing Progress Bar */}
           <div
             ref={progressBarRef}
-            onMouseDown={handleProgressBarMouseDown}
+            onPointerDown={handleProgressBarPointerDown}
             onMouseMove={handleProgressBarMouseMove}
             onMouseLeave={handleProgressBarMouseLeave}
-            className="group/bar relative w-full h-5 cursor-pointer flex items-center select-none mb-2"
+            className="group/bar relative w-full h-5 cursor-pointer flex items-center select-none touch-none mb-2"
           >
             {/* Hover Timestamp Tooltip */}
             {hoverTime !== null && (
