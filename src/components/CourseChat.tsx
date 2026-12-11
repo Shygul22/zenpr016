@@ -29,7 +29,7 @@ export const CourseChat = ({ courseId }: { courseId: string }) => {
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { data: messages, isLoading } = useQuery({
+  const { data: messages, isLoading, isError, refetch } = useQuery({
     queryKey: ["course-messages", courseId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -109,6 +109,11 @@ export const CourseChat = ({ courseId }: { courseId: string }) => {
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : isError ? (
+          <div className="flex flex-col items-center justify-center h-full text-center p-4 space-y-2">
+            <p className="text-sm text-muted-foreground">Unable to load chat messages.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
           </div>
         ) : (
           <div className="space-y-4">

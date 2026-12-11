@@ -255,14 +255,17 @@ const AdminUsers = () => {
 
       // 2. Auto-approve student profile if they were pending/rejected so they can access the app
       if (activeStudent && activeStudent.status !== "approved") {
-        await supabase
+        const { error: approveErr } = await supabase
           .from("profiles")
           .update({ status: "approved", rejection_reason: null })
           .eq("id", selectedUserId);
+        if (approveErr) {
+          toast.warning("Course granted, but failed to auto-approve user profile.");
+        }
       }
 
       // 3. Mark any pending course_request as approved
-      await (supabase as unknown as {
+      const { error: reqErr } = await (supabase as unknown as {
         from: (table: string) => {
           update: (values: Record<string, unknown>) => {
             eq: (col: string, val: string) => {
@@ -275,6 +278,9 @@ const AdminUsers = () => {
         .update({ status: "approved" })
         .eq("user_id", selectedUserId)
         .eq("course_id", courseId);
+      if (reqErr) {
+        console.warn("Could not update course_request status:", reqErr);
+      }
 
       toast.success(`Access to "${courseTitle}" granted to ${activeStudent?.email || "student"}!`);
       refetchEnrollments();
@@ -328,10 +334,13 @@ const AdminUsers = () => {
       if (error) throw error;
 
       if (activeStudent && activeStudent.status !== "approved") {
-        await supabase
+        const { error: approveErr } = await supabase
           .from("profiles")
           .update({ status: "approved", rejection_reason: null })
           .eq("id", selectedUserId);
+        if (approveErr) {
+          toast.warning("Courses granted, but failed to auto-approve user profile.");
+        }
       }
 
       toast.success(`Access to ALL ${courses.length} courses granted to ${activeStudent?.email}!`);

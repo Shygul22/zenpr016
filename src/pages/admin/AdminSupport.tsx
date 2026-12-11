@@ -147,12 +147,21 @@ const AdminSupport = () => {
                   amountPaise: Math.round(Number(paymentRow.amount || activeRequest.amount || 0) * 100),
                 }),
               });
-              const result = (await resp.json()) as {
+              const rawText = await resp.text();
+              let result: {
                 refunded?: boolean;
                 razorpayRefundId?: string;
                 manualRequired?: boolean;
                 error?: string;
-              };
+              } = {};
+              try {
+                result = rawText ? (JSON.parse(rawText) as typeof result) : {};
+              } catch {
+                result = {};
+              }
+              if (!resp.ok && !result.manualRequired) {
+                throw new Error(result.error || `Refund API failed (${resp.status})`);
+              }
               if (result.refunded) {
                 razorpayMessage = `Razorpay refund processed (${result.razorpayRefundId}).`;
               } else if (result.manualRequired) {
@@ -162,18 +171,20 @@ const AdminSupport = () => {
               }
             }
 
-            await supabase
+            const { error: payUpdateError } = await supabase
               .from("payments")
               .update({ status: "refunded" })
               .eq("id", targetPaymentId);
+            if (payUpdateError) throw payUpdateError;
           }
         }
 
         if (activeRequest.course_id) {
-          await supabase
+          const { error: revokeError } = await supabase
             .from("enrollments")
             .delete()
             .match({ user_id: activeRequest.user_id, course_id: activeRequest.course_id });
+          if (revokeError) throw revokeError;
         }
       }
 

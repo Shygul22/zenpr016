@@ -73,20 +73,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const checkAdmin = useCallback(async (profile: UserProfile, skipProfileQuery = false) => {
     // Run role lookup (and profile status lookup only when needed) in parallel
-    const [{ data: roles }, profileResult] = await Promise.all([
+    const [{ data: roles, error: rolesError }, profileResult] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", profile.id),
       skipProfileQuery
-        ? Promise.resolve({ data: null })
+        ? Promise.resolve({ data: null, error: null })
         : supabase.from("profiles").select("status, rejection_reason").eq("id", profile.id).maybeSingle(),
     ]);
 
     const profileData = profileResult.data;
-    const isUserAdmin = !!roles?.some(r => r.role === 'admin');
+    // Preserve existing cached admin/status on transient network errors instead of silently demoting
+    const isUserAdmin = rolesError
+      ? getFastCookie("ott_is_admin") === "1"
+      : !!roles?.some(r => r.role === 'admin');
     setIsAdmin(isUserAdmin);
 
     const resolvedStatus = profileData
       ? (isUserAdmin ? "approved" : (profileData.status || "pending"))
-      : (isUserAdmin ? "approved" : (profile.status || "pending"));
+      : (isUserAdmin ? "approved" : (profile.status || getFastCookie("ott_status") || "pending"));
     const resolvedReason = profileData?.rejection_reason ?? profile.rejection_reason ?? null;
 
     setStatus(resolvedStatus);

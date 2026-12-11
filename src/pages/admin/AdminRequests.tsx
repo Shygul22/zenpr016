@@ -45,8 +45,9 @@ const AdminRequests = () => {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState("");
+  const [processingId, setProcessingId] = useState<string | null>(null);
 
-  const { data: requests, isLoading } = useQuery({
+  const { data: requests, isLoading, isError, refetch } = useQuery({
     queryKey: ["admin-course-requests"],
     queryFn: async () => {
       const { data, error } = await courseRequestsTable()
@@ -69,6 +70,8 @@ const AdminRequests = () => {
   });
 
   const handleApprove = async (request: CourseRequestRow) => {
+    if (processingId) return;
+    setProcessingId(request.id);
     try {
       // 1. Enroll user
       const { error: enrollError } = await supabase
@@ -96,20 +99,28 @@ const AdminRequests = () => {
       queryClient.invalidateQueries({ queryKey: ["course-request", request.course_id, request.user_id] });
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Failed to approve request");
+    } finally {
+      setProcessingId(null);
     }
   };
 
   const handleReject = async (requestId: string) => {
-    const { error } = await courseRequestsTable()
-      .update({ status: "rejected" })
-      .eq("id", requestId);
-    
-    if (error) {
-      toast.error(error.message);
-    } else {
-      toast.success("Request rejected");
-      queryClient.invalidateQueries({ queryKey: ["admin-course-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-pending-requests-count"] });
+    if (processingId) return;
+    setProcessingId(requestId);
+    try {
+      const { error } = await courseRequestsTable()
+        .update({ status: "rejected" })
+        .eq("id", requestId);
+
+      if (error) {
+        toast.error(error.message);
+      } else {
+        toast.success("Request rejected");
+        queryClient.invalidateQueries({ queryKey: ["admin-course-requests"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-pending-requests-count"] });
+      }
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -148,6 +159,11 @@ const AdminRequests = () => {
           <div className="animate-pulse space-y-4">
             {[1, 2, 3].map((i) => <div key={i} className="h-14 bg-muted rounded" />)}
           </div>
+        ) : isError ? (
+          <div className="rounded-lg border bg-card p-8 text-center space-y-3">
+            <p className="text-sm text-muted-foreground">Unable to load access requests.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
+          </div>
         ) : (
           <div className="rounded-lg border bg-card">
             <Table>
@@ -178,6 +194,7 @@ const AdminRequests = () => {
                           size="sm" 
                           variant="outline" 
                           className="h-8 gap-1 border-green-200 hover:bg-green-50 text-green-600"
+                          disabled={processingId === request.id}
                           onClick={() => handleApprove(request)}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" /> Approve
@@ -186,6 +203,7 @@ const AdminRequests = () => {
                           size="sm" 
                           variant="outline" 
                           className="h-8 gap-1 border-red-200 hover:bg-red-50 text-red-600"
+                          disabled={processingId === request.id}
                           onClick={() => handleReject(request.id)}
                         >
                           <XCircle className="h-3.5 w-3.5" /> Reject

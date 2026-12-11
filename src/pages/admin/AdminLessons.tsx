@@ -43,6 +43,7 @@ const AdminLessons = () => {
 
   const { data: course } = useQuery({
     queryKey: ["course", courseId],
+    enabled: !!courseId,
     queryFn: async () => {
       const { data, error } = await supabase.from("courses").select("*").eq("id", courseId!).single();
       if (error) throw error;
@@ -52,6 +53,7 @@ const AdminLessons = () => {
 
   const { data: lessons, isLoading } = useQuery({
     queryKey: ["admin-lessons", courseId],
+    enabled: !!courseId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("lessons")

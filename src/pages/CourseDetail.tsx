@@ -52,12 +52,13 @@ const CourseDetail = () => {
     queryKey: ["enrollment", id, user?.id],
     enabled: !!user && !!id,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("enrollments")
         .select("*")
         .eq("course_id", id!)
         .eq("user_id", user!.id)
         .maybeSingle();
+      if (error) throw error;
       return data;
     },
   });
@@ -66,12 +67,13 @@ const CourseDetail = () => {
     queryKey: ["course-request", id, user?.id],
     enabled: !!user && !!id,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("course_requests")
         .select("*")
         .eq("course_id", id!)
         .eq("user_id", user!.id)
         .maybeSingle();
+      if (error) throw error;
       return data;
     },
   });
@@ -80,10 +82,11 @@ const CourseDetail = () => {
     queryKey: ["course-progress", id, user?.id, lessons?.length ?? 0],
     enabled: !!user && !!enrollment && !!lessons,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("lesson_progress")
         .select("lesson_id, completed")
         .eq("user_id", user!.id);
+      if (error) throw error;
       const lessonIds = lessons?.map((l) => l.id) || [];
       const completed = data?.filter((p) => p.completed && lessonIds.includes(p.lesson_id)).length || 0;
       return { completed, total: lessonIds.length };
