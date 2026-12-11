@@ -7,7 +7,7 @@ import { VideoEmbed } from "@/components/VideoEmbed";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
-import { CheckCircle2, Circle, ArrowLeft, ChevronRight, BookOpen, ShieldAlert, List, MessageSquare } from "lucide-react";
+import { CheckCircle2, Circle, ArrowLeft, ChevronRight, BookOpen, ShieldAlert, List, MessageSquare, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -34,6 +34,18 @@ const LessonPlayer = () => {
   const [isFocused, setIsFocused] = useState(true);
   const [securityAlert, setSecurityAlert] = useState<string | null>(null);
   const [lockoutTimer, setLockoutTimer] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await queryClient.refetchQueries({ type: "active" });
+      toast.success("Refreshed");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -304,6 +316,17 @@ const LessonPlayer = () => {
           </div>
           
           <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              title="Refresh lesson data"
+              aria-label="Refresh lesson data"
+              className="h-9 w-9 rounded-full"
+            >
+              <RefreshCw className={cn("h-4 w-4", isRefreshing && "animate-spin")} />
+            </Button>
             {!isCompleted && (
               <Button size="sm" className="hidden sm:flex" onClick={() => markCompleteMutation.mutate()} disabled={markCompleteMutation.isPending}>
                 <CheckCircle2 className="mr-1.5 h-4 w-4" />

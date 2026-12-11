@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, Menu, Receipt, Settings, User, LayoutDashboard, BookOpen, HelpCircle } from "lucide-react";
+import { LogOut, Menu, Receipt, Settings, User, LayoutDashboard, BookOpen, HelpCircle, RefreshCw } from "lucide-react";
 
 import {
   Sheet,
@@ -22,8 +25,24 @@ import { BottomNavbar } from "./BottomNavbar";
 
 
 export const Navbar = () => {
-  const { user, isAdmin, signOut } = useAuth();
+  const { user, isAdmin, signOut, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        queryClient.refetchQueries({ type: "active" }),
+        user ? refreshProfile() : Promise.resolve(),
+      ]);
+      toast.success("Refreshed");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -86,7 +105,18 @@ export const Navbar = () => {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              title="Refresh page data"
+              aria-label="Refresh page data"
+              className="rounded-full ring-1 ring-border/50 hover:ring-primary/40 bg-card/50 backdrop-blur-md"
+            >
+              <RefreshCw className={`h-4 w-4 text-foreground ${isRefreshing ? "animate-spin" : ""}`} />
+            </Button>
             {user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
