@@ -332,7 +332,18 @@ export const HomePostsCarousel = () => {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-72 rounded-3xl glass-card bg-muted/30 animate-pulse" />
+            <div
+              key={i}
+              className="h-72 rounded-3xl glass-card border border-border/40 p-6 flex flex-col justify-between animate-pulse"
+            >
+              <div className="space-y-3">
+                <div className="h-5 w-28 rounded-full bg-muted/70" />
+                <div className="h-6 w-4/5 rounded-lg bg-muted/70" />
+                <div className="h-4 w-full rounded-md bg-muted/50" />
+                <div className="h-4 w-2/3 rounded-md bg-muted/50" />
+              </div>
+              <div className="h-10 w-full rounded-xl bg-muted/70" />
+            </div>
           ))}
         </div>
       </section>
