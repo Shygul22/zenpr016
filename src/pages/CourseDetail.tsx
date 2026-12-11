@@ -332,15 +332,28 @@ const CourseDetail = () => {
       }
 
       // 2. Check Razorpay API for captured payment if user exited mid-checkout
-      const resp = await fetch("/api/razorpay-verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: user.email,
-          courseId: course.id,
-          userId: user.id,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+      let resp: Response;
+      try {
+        resp = await fetch("/api/razorpay-verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            email: user.email,
+            courseId: course.id,
+            userId: user.id,
+          }),
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (!resp.ok) {
+        throw new Error(`Verification request failed (${resp.status})`);
+      }
+
       const result = (await resp.json()) as {
         verified?: boolean;
         paymentId?: string;
@@ -356,7 +369,7 @@ const CourseDetail = () => {
           .ilike("payment_method", `%${result.paymentId}%`)
           .maybeSingle();
 
-        const [, { data: enrollmentRow }] = await Promise.all([
+        const [{ error: paymentError }, { data: enrollmentRow, error: enrollError }] = await Promise.all([
           ...(alreadyLogged
             ? [Promise.resolve({ error: null })]
             : [
@@ -374,6 +387,8 @@ const CourseDetail = () => {
             .select()
             .maybeSingle(),
         ]);
+        if (paymentError) console.error("Verify payment log note:", paymentError);
+        if (enrollError) throw enrollError;
         if (enrollmentRow) {
           queryClient.setQueryData(["enrollment", id, user.id], enrollmentRow);
         }
