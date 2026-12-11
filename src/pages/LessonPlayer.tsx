@@ -40,8 +40,16 @@ const LessonPlayer = () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      await queryClient.refetchQueries({ type: "active" });
+      await queryClient.invalidateQueries();
+      await Promise.race([
+        queryClient.refetchQueries({ type: "active" }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Refresh timed out")), 10_000)
+        ),
+      ]);
       toast.success("Refreshed");
+    } catch {
+      toast.error("Refresh failed. Please check your connection.");
     } finally {
       setIsRefreshing(false);
     }

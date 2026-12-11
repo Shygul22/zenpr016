@@ -34,11 +34,19 @@ export const Navbar = () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
     try {
-      await Promise.all([
-        queryClient.refetchQueries({ type: "active" }),
-        user ? refreshProfile() : Promise.resolve(),
+      await queryClient.invalidateQueries();
+      await Promise.race([
+        Promise.all([
+          queryClient.refetchQueries({ type: "active" }),
+          user ? refreshProfile() : Promise.resolve(),
+        ]),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Refresh timed out")), 10_000)
+        ),
       ]);
       toast.success("Refreshed");
+    } catch {
+      toast.error("Refresh failed. Please check your connection.");
     } finally {
       setIsRefreshing(false);
     }
