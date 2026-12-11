@@ -96,6 +96,7 @@ export const CheckoutModal = ({
     if (isOpen) {
       fetchSettings();
     } else {
+      toast.dismiss("rzp-confirm");
       setCouponInput("");
       setAppliedCoupon(null);
       setAcceptedTerms(false);
@@ -270,29 +271,31 @@ export const CheckoutModal = ({
         ? `Razorpay (${razorpayPaymentId}) [Coupon: ${appliedCoupon.code}]`
         : `Razorpay (${razorpayPaymentId})`;
 
-      // Retry enrollment up to 3 times if transient network failure occurs
+      // Retry enrollment up to 2 times if transient network failure occurs
       let lastErr: unknown = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const { data: existingPay } = await supabase
-            .from("payments")
-            .select("id")
-            .eq("user_id", user.id)
-            .ilike("payment_method", `%${razorpayPaymentId}%`)
-            .maybeSingle();
+          let alreadyRecorded = false;
+          if (attempt > 0) {
+            const { data: existingPay } = await supabase
+              .from("payments")
+              .select("id")
+              .eq("user_id", user.id)
+              .ilike("payment_method", `%${razorpayPaymentId}%`)
+              .maybeSingle();
+            alreadyRecorded = Boolean(existingPay);
+          }
 
           const [{ error: paymentError }, { data: enrollmentRow, error: enrollError }] = await Promise.all([
-            ...(existingPay
-              ? [{ error: null }]
-              : [
-                  supabase.from("payments").insert({
-                    user_id: user.id,
-                    course_id: course.id,
-                    amount: paidAmount,
-                    status: "completed",
-                    payment_method: paymentMethodStr,
-                  }),
-                ]),
+            alreadyRecorded
+              ? Promise.resolve({ error: null })
+              : supabase.from("payments").insert({
+                  user_id: user.id,
+                  course_id: course.id,
+                  amount: paidAmount,
+                  status: "completed",
+                  payment_method: paymentMethodStr,
+                }),
             supabase
               .from("enrollments")
               .upsert(
@@ -304,7 +307,7 @@ export const CheckoutModal = ({
           ]);
 
           if (paymentError) {
-            throw paymentError;
+            console.error("Payment record note:", paymentError);
           }
           if (enrollError) throw enrollError;
 
@@ -320,6 +323,7 @@ export const CheckoutModal = ({
             queryClient.invalidateQueries({ queryKey: ["user-payments", user.id] }),
             queryClient.invalidateQueries({ queryKey: ["user-completed-payments", user.id] }),
             queryClient.invalidateQueries({ queryKey: ["all-progress", user.id] }),
+            queryClient.invalidateQueries({ queryKey: ["completed-lessons", user.id] }),
             queryClient.invalidateQueries({ queryKey: ["my-courses", user.id] }),
             queryClient.invalidateQueries({ queryKey: ["my-courses-dashboard", user.id] }),
             queryClient.invalidateQueries({ queryKey: ["admin-payments"] }),
@@ -341,7 +345,9 @@ export const CheckoutModal = ({
           return;
         } catch (err) {
           lastErr = err;
-          await new Promise((r) => setTimeout(r, 600));
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 500));
+          }
         }
       }
       throw lastErr;
