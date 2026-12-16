@@ -298,14 +298,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, [resolveGoogleSessionProfile, syncProfile]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (identifier: string, password: string) => {
     try {
-      const cleanEmail = email.trim().toLowerCase();
-      const { data: profile, error } = await supabase
+      const cleanIdentifier = identifier.trim();
+      if (!cleanIdentifier || !password) {
+        return { data: null, error: new Error("Please enter both username/email and password") };
+      }
+
+      const isEmail = cleanIdentifier.includes("@");
+      const query = supabase
         .from("profiles")
         .select("*")
-        .eq("email", cleanEmail)
-        .eq("password", password)
+        .eq("password", password);
+
+      const { data: profile, error } = await (isEmail
+        ? query.ilike("email", cleanIdentifier.toLowerCase())
+        : query.ilike("name", cleanIdentifier)
+      )
+        .limit(1)
         .maybeSingle();
 
       if (error) {
@@ -313,7 +323,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       if (!profile) {
-        return { data: null, error: new Error("Invalid email or password") };
+        return { data: null, error: new Error("Invalid username/email or password") };
       }
 
       localStorage.setItem("custom_user", JSON.stringify(profile));

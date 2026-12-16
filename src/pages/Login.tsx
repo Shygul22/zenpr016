@@ -1,18 +1,52 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkRateLimit } from "@/lib/securityGuard";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Eye, EyeOff, Lock, User } from "lucide-react";
 
 const Login = () => {
+  const navigate = useNavigate();
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { user, loading, signInWithGoogle } = useAuth();
+  const { user, loading, signIn, signInWithGoogle } = useAuth();
 
   if (!loading && user) {
     return <Navigate to="/" replace />;
   }
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const limit = checkRateLimit("password_login", 5, 60_000, 60_000);
+    if (!limit.allowed) {
+      toast.error(`Too many login attempts. Please wait ${limit.retryAfterSec}s before trying again.`);
+      return;
+    }
+
+    if (!identifier.trim() || !password) {
+      toast.error("Please enter your username/email and password.");
+      return;
+    }
+
+    setSubmitting(true);
+    const { error } = await signIn(identifier, password);
+    setSubmitting(false);
+
+    if (error) {
+      toast.error(error.message || "Invalid username/email or password");
+      return;
+    }
+
+    toast.success("Signed in successfully!");
+    navigate("/", { replace: true });
+  };
 
   const handleGoogleLogin = async () => {
     const limit = checkRateLimit("google_login", 5, 60_000, 60_000);
@@ -30,7 +64,7 @@ const Login = () => {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center px-4 overflow-hidden">
+    <div className="relative min-h-screen flex items-center justify-center px-4 py-8 overflow-hidden">
       {/* Ambient glass background glow */}
       <div className="absolute top-1/4 -left-20 w-80 h-80 rounded-full bg-[#006837]/15 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-1/4 -right-20 w-80 h-80 rounded-full bg-[#F37021]/15 blur-[120px] pointer-events-none" />
@@ -41,7 +75,80 @@ const Login = () => {
             <BookOpen className="h-7 w-7" />
           </div>
           <h2 className="text-2xl font-bold font-serif tracking-tight">Welcome back</h2>
-          <p className="text-sm text-muted-foreground mt-1">Sign in with Google to continue learning</p>
+          <p className="text-sm text-muted-foreground mt-1">Sign in to continue learning</p>
+        </div>
+
+        <form onSubmit={handlePasswordLogin} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="login-identifier" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+              Username or Email
+            </Label>
+            <div className="relative">
+              <User className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="login-identifier"
+                type="text"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                required
+                placeholder="Username or you@example.com"
+                className="pl-10 rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary h-11 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="login-password" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+                Password
+              </Label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+            <div className="relative">
+              <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="Enter your password"
+                className="pl-10 pr-10 rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary h-11 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <Button
+            type="submit"
+            disabled={submitting || googleLoading}
+            className="w-full h-11 rounded-xl font-semibold bg-[#006837] hover:bg-[#00522c] text-white shadow-md"
+          >
+            {submitting ? "Signing in..." : "Sign In"}
+          </Button>
+        </form>
+
+        <div className="relative my-5">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-border/70" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-card px-2.5 text-muted-foreground">Or</span>
+          </div>
         </div>
 
         <Button
@@ -49,7 +156,7 @@ const Login = () => {
           variant="outline"
           className="w-full h-11 rounded-xl gap-2.5 font-semibold bg-background/80 hover:bg-background"
           onClick={handleGoogleLogin}
-          disabled={googleLoading}
+          disabled={googleLoading || submitting}
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -59,6 +166,13 @@ const Login = () => {
           </svg>
           {googleLoading ? "Connecting to Google..." : "Continue with Google"}
         </Button>
+
+        <p className="mt-5 text-center text-xs text-muted-foreground">
+          Don&apos;t have an account?{" "}
+          <Link to="/signup" className="font-semibold text-primary hover:underline">
+            Sign up
+          </Link>
+        </p>
       </div>
     </div>
   );

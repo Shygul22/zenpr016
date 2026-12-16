@@ -1,17 +1,52 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Eye, EyeOff, Lock, Mail, Phone, User } from "lucide-react";
 
 const Signup = () => {
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const { user, loading, signInWithGoogle } = useAuth();
+  const { user, loading, signUp, signInWithGoogle } = useAuth();
 
   if (!loading && user) {
     return <Navigate to="/" replace />;
   }
+
+  const handlePasswordSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!name.trim() || !email.trim() || !password) {
+      toast.error("Please fill in your username, email, and password.");
+      return;
+    }
+
+    if (password.length < 6) {
+      toast.error("Password must be at least 6 characters long.");
+      return;
+    }
+
+    setSubmitting(true);
+    const { error } = await signUp(name, email, password, phone);
+    setSubmitting(false);
+
+    if (error) {
+      toast.error(error.message || "Sign up failed");
+      return;
+    }
+
+    toast.success("Account created successfully!");
+    navigate("/", { replace: true });
+  };
 
   const handleGoogleSignup = async () => {
     setGoogleLoading(true);
@@ -34,7 +69,110 @@ const Signup = () => {
             <BookOpen className="h-7 w-7" />
           </div>
           <h2 className="text-2xl font-bold font-serif tracking-tight">Create your account</h2>
-          <p className="text-sm text-muted-foreground mt-1">Continue with Google to start learning</p>
+          <p className="text-sm text-muted-foreground mt-1">Sign up to start learning</p>
+        </div>
+
+        <form onSubmit={handlePasswordSignup} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="signup-name" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+              Username
+            </Label>
+            <div className="relative">
+              <User className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="signup-name"
+                type="text"
+                autoComplete="username"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                placeholder="Choose a username"
+                className="pl-10 rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary h-11 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="signup-email" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+              Email
+            </Label>
+            <div className="relative">
+              <Mail className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="signup-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="you@example.com"
+                className="pl-10 rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary h-11 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="signup-phone" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+              Mobile Number
+            </Label>
+            <div className="relative">
+              <Phone className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="signup-phone"
+                type="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="9876543210 (used for password reset)"
+                className="pl-10 rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary h-11 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="signup-password" className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
+              Password
+            </Label>
+            <div className="relative">
+              <Lock className="absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="signup-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                placeholder="At least 6 characters"
+                className="pl-10 pr-10 rounded-xl bg-background/60 backdrop-blur-sm border-border/80 focus:border-primary h-11 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <Button
+            type="submit"
+            disabled={submitting || googleLoading}
+            className="w-full h-11 rounded-xl font-semibold bg-[#006837] hover:bg-[#00522c] text-white shadow-md"
+          >
+            {submitting ? "Creating account..." : "Create Account"}
+          </Button>
+        </form>
+
+        <div className="relative my-5">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-border/70" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-card px-2.5 text-muted-foreground">Or</span>
+          </div>
         </div>
 
         <Button
@@ -42,7 +180,7 @@ const Signup = () => {
           variant="outline"
           className="w-full h-11 rounded-xl gap-2.5 font-semibold bg-background/80 hover:bg-background"
           onClick={handleGoogleSignup}
-          disabled={googleLoading}
+          disabled={googleLoading || submitting}
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -52,6 +190,13 @@ const Signup = () => {
           </svg>
           {googleLoading ? "Connecting to Google..." : "Continue with Google"}
         </Button>
+
+        <p className="mt-5 text-center text-xs text-muted-foreground">
+          Already have an account?{" "}
+          <Link to="/login" className="font-semibold text-primary hover:underline">
+            Sign in
+          </Link>
+        </p>
       </div>
     </div>
   );
