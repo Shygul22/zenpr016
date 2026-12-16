@@ -105,7 +105,7 @@ const SupportRequests = () => {
     },
   });
 
-  const { data: myRequests, isLoading: requestsLoading } = useQuery<SupportRequestRow[]>({
+  const { data: myRequests, isLoading: requestsLoading, isError: requestsError, refetch: refetchRequests } = useQuery<SupportRequestRow[]>({
     queryKey: ["my-support-requests", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -258,7 +258,10 @@ const SupportRequests = () => {
                               userPayments.map((p) => (
                                 <SelectItem key={p.id} value={p.id}>
                                   {p.courses?.title || "Course"} — ₹{Number(p.amount).toLocaleString()} (
-                                  {format(new Date(p.created_at), "MMM d, yyyy")})
+                                  {(() => {
+                                    const d = p.created_at ? new Date(p.created_at) : null;
+                                    return d && !isNaN(d.getTime()) ? format(d, "MMM d, yyyy") : "—";
+                                  })()})
                                 </SelectItem>
                               ))
                             ) : (
@@ -340,6 +343,11 @@ const SupportRequests = () => {
                       <div key={i} className="h-24 bg-muted rounded-2xl" />
                     ))}
                   </div>
+                ) : requestsError ? (
+                  <div className="py-12 text-center space-y-3">
+                    <p className="text-sm text-muted-foreground">Unable to load your support requests.</p>
+                    <Button variant="outline" size="sm" onClick={() => refetchRequests()}>Retry</Button>
+                  </div>
                 ) : !myRequests || myRequests.length === 0 ? (
                   <div className="py-12 text-center text-muted-foreground space-y-2">
                     <Clock className="h-10 w-10 mx-auto text-muted-foreground/40" />
@@ -367,7 +375,10 @@ const SupportRequests = () => {
                           <div className="flex items-center gap-2">
                             {getStatusBadge(req.status)}
                             <span className="text-[11px] text-muted-foreground">
-                              {format(new Date(req.created_at), "MMM d, yyyy")}
+                              {(() => {
+                                const d = req.created_at ? new Date(req.created_at) : null;
+                                return d && !isNaN(d.getTime()) ? format(d, "MMM d, yyyy") : "—";
+                              })()}
                             </span>
                           </div>
                         </div>

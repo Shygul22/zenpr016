@@ -134,7 +134,10 @@ export const CourseChat = ({ courseId }: { courseId: string }) => {
                       {isOwn ? "You" : msg.profiles?.name || "Student"}
                     </span>
                     <span className="text-[10px] text-muted-foreground opacity-50">
-                      {formatDistanceToNow(new Date(msg.created_at), { addSuffix: false })}
+                      {(() => {
+                        const d = msg.created_at ? new Date(msg.created_at) : null;
+                        return d && !isNaN(d.getTime()) ? formatDistanceToNow(d, { addSuffix: false }) : "";
+                      })()}
                     </span>
                   </div>
 

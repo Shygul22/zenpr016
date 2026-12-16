@@ -142,17 +142,18 @@ const LessonPlayer = () => {
     },
   });
 
-  const { data: enrollment, isLoading: isEnrollmentLoading } = useQuery({
+  const { data: enrollment, isLoading: isEnrollmentLoading, isError: isEnrollmentError, refetch: refetchEnrollment } = useQuery({
     queryKey: ["enrollment", courseId, user?.id],
     enabled: !!user && !!courseId,
     initialData: () => queryClient.getQueryData(["enrollment", courseId, user?.id]),
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("enrollments")
         .select("*")
         .eq("course_id", courseId!)
         .eq("user_id", user!.id)
         .maybeSingle();
+      if (error) throw error;
       return data;
     },
   });
@@ -253,7 +254,7 @@ const LessonPlayer = () => {
     );
   }
 
-  if (isCourseError || isLessonsError) {
+  if (isCourseError || isLessonsError || isEnrollmentError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center text-center p-4 space-y-4">
         <ShieldAlert className="h-12 w-12 text-destructive" />
@@ -261,7 +262,7 @@ const LessonPlayer = () => {
         <p className="text-sm text-muted-foreground max-w-sm">
           The server took too long to respond. Please check your connection and try again.
         </p>
-        <Button onClick={() => { refetchCourse(); refetchLessons(); }}>Retry</Button>
+        <Button onClick={() => { refetchCourse(); refetchLessons(); refetchEnrollment(); }}>Retry</Button>
       </div>
     );
   }

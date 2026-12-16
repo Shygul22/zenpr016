@@ -111,7 +111,7 @@ const AdminUsers = () => {
     },
   });
 
-  const { data: profiles, isLoading } = useQuery({
+  const { data: profiles, isLoading, isError: profilesError, refetch: refetchProfiles } = useQuery({
     queryKey: ["admin-profiles"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -576,6 +576,11 @@ const AdminUsers = () => {
               <div key={i} className="h-14 bg-muted rounded-2xl" />
             ))}
           </div>
+        ) : profilesError ? (
+          <div className="rounded-2xl border border-border/60 p-8 text-center space-y-3 glass-card">
+            <p className="text-sm text-muted-foreground">Unable to load students.</p>
+            <Button variant="outline" size="sm" onClick={() => refetchProfiles()}>Retry</Button>
+          </div>
         ) : (
           <div className="rounded-2xl border border-border/60 overflow-hidden shadow-sm glass-card">
             <Table>
@@ -625,7 +630,10 @@ const AdminUsers = () => {
                       </span>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs hidden md:table-cell">
-                      {format(new Date(profile.created_at), "MMM d, yyyy")}
+                      {(() => {
+                        const d = profile.created_at ? new Date(profile.created_at) : null;
+                        return d && !isNaN(d.getTime()) ? format(d, "MMM d, yyyy") : "—";
+                      })()}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1.5 flex-wrap">

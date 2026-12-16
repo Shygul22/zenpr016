@@ -126,7 +126,10 @@ const Fees = () => {
                         </TableCell>
                         <TableCell className="font-semibold">₹{Number(payment.amount).toLocaleString()}</TableCell>
                         <TableCell className="text-muted-foreground hidden md:table-cell">
-                          {format(new Date(payment.created_at), "MMM d, yyyy")}
+                          {(() => {
+                            const d = payment.created_at ? new Date(payment.created_at) : null;
+                            return d && !isNaN(d.getTime()) ? format(d, "MMM d, yyyy") : "—";
+                          })()}
                         </TableCell>
                         <TableCell>
                           <Badge

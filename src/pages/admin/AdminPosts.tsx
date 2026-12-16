@@ -111,7 +111,7 @@ export const AdminPosts = () => {
   const [active, setActive] = useState(true);
   const [pinned, setPinned] = useState(false);
 
-  const { data: posts, isLoading } = useQuery<PostItem[]>({
+  const { data: posts, isLoading, isError, refetch } = useQuery<PostItem[]>({
     queryKey: ["admin-posts"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -270,6 +270,11 @@ export const AdminPosts = () => {
         <div className="glass-card rounded-2xl border border-border/60 overflow-hidden shadow-sm">
           {isLoading ? (
             <div className="p-8 text-center text-muted-foreground">Loading posts...</div>
+          ) : isError ? (
+            <div className="p-8 text-center space-y-3">
+              <p className="text-sm text-muted-foreground">Unable to load posts.</p>
+              <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
+            </div>
           ) : !posts || posts.length === 0 ? (
             <div className="p-12 text-center space-y-3">
               <Megaphone className="h-10 w-10 text-muted-foreground/40 mx-auto" />

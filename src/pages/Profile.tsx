@@ -109,7 +109,7 @@ const Profile = () => {
   };
 
 
-  if (isLoading && !user) {
+  if (isLoading && !profile) {
     return (
       <div className="min-h-screen">
         <main className="container py-10 flex justify-center">
@@ -119,7 +119,7 @@ const Profile = () => {
     );
   }
 
-  if (isError && !profile && !user) {
+  if (isError && !profile) {
     return (
       <div className="min-h-screen">
         <main className="container py-10 text-center space-y-3">
@@ -174,7 +174,12 @@ const Profile = () => {
                   <Calendar className="h-4 w-4" />
                   <div className="flex-1">
                     <p className="text-xs font-semibold text-foreground/70 uppercase">Member Since</p>
-                    <p className="text-sm">{format(new Date(profile?.created_at || new Date()), "MMMM d, yyyy")}</p>
+                    <p className="text-sm">
+                      {(() => {
+                        const d = profile?.created_at ? new Date(profile.created_at) : new Date();
+                        return !isNaN(d.getTime()) ? format(d, "MMMM d, yyyy") : "—";
+                      })()}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -277,12 +282,5 @@ const Profile = () => {
     </div>
   );
 };
-
-// Helper inside the same file for simplicity since it's used once
-const Badge = ({ children, variant, className }: { children: React.ReactNode, variant?: string, className?: string }) => (
-  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${className}`}>
-    {children}
-  </span>
-);
 
 export default Profile;

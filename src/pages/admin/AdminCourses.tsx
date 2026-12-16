@@ -55,7 +55,7 @@ const AdminCourses = () => {
   const [accessCourseId, setAccessCourseId] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
 
-  const { data: courses, isLoading } = useQuery({
+  const { data: courses, isLoading, isError, refetch } = useQuery({
     queryKey: ["admin-courses"],
     queryFn: async () => {
       const { data, error } = await supabase.from("courses").select("*").order("created_at", { ascending: false });
@@ -122,7 +122,7 @@ const AdminCourses = () => {
   };
 
   const filteredCourses = courses?.filter((course) => {
-    const matchesSearch = course.title.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = (course.title || "").toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === "all" ||
       (statusFilter === "published" && course.published) ||
       (statusFilter === "draft" && !course.published);
@@ -424,6 +424,11 @@ const AdminCourses = () => {
         {isLoading ? (
           <div className="animate-pulse space-y-4">
             {[1, 2, 3].map((i) => <div key={i} className="h-14 bg-muted rounded" />)}
+          </div>
+        ) : isError ? (
+          <div className="rounded-lg border p-8 text-center space-y-3">
+            <p className="text-sm text-muted-foreground">Unable to load courses.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
           </div>
         ) : (
           <div className="rounded-lg border">

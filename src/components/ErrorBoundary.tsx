@@ -7,6 +7,22 @@ interface ErrorBoundaryState {
   hasError: boolean;
 }
 
+const CHUNK_RELOAD_KEY = "ott_chunk_reloaded_at";
+const CHUNK_RELOAD_COOLDOWN_MS = 10_000;
+
+const isChunkLoadError = (error: Error): boolean => {
+  const name = error?.name || "";
+  const msg = error?.message || "";
+  return (
+    name === "ChunkLoadError" ||
+    msg.includes("Failed to fetch dynamically imported module") ||
+    msg.includes("Importing a module script failed") ||
+    msg.includes("error loading dynamically imported module") ||
+    msg.includes("Loading chunk") ||
+    msg.includes("Unable to preload CSS")
+  );
+};
+
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
@@ -22,15 +38,13 @@ export class ErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     // Auto-reload once if a lazy-loaded route chunk fails after a new deployment
-    const msg = error?.message || "";
-    if (
-      (msg.includes("Failed to fetch dynamically imported module") ||
-        msg.includes("Importing a module script failed")) &&
-      !sessionStorage.getItem("ott_chunk_reloaded")
-    ) {
-      sessionStorage.setItem("ott_chunk_reloaded", "1");
-      window.location.reload();
-      return;
+    if (isChunkLoadError(error)) {
+      const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || "0");
+      if (Date.now() - lastReload > CHUNK_RELOAD_COOLDOWN_MS) {
+        sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+        window.location.reload();
+        return;
+      }
     }
     captureError(error, { componentStack: errorInfo.componentStack });
   }

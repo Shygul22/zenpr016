@@ -20,7 +20,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 
-const getEmbedUrl = (url: string): string | null => {
+const getEmbedUrl = (url?: string | null): string | null => {
+  if (!url || typeof url !== "string") return null;
+
   // YouTube (watch, embed, live, shorts, youtu.be)
   const ytMatch = url.match(
     /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
@@ -100,9 +102,10 @@ declare global {
   }
 }
 
-export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: string }) => {
+export const VideoEmbed = ({ url, thumbnailUrl }: { url?: string | null; thumbnailUrl?: string }) => {
   const { user } = useAuth();
-  const rawEmbedUrl = getEmbedUrl(url);
+  const safeUrl = typeof url === "string" ? url : "";
+  const rawEmbedUrl = getEmbedUrl(safeUrl);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -128,9 +131,9 @@ export const VideoEmbed = ({ url, thumbnailUrl }: { url: string; thumbnailUrl?: 
   const progressBarRef = useRef<HTMLDivElement>(null);
   const iframeId = useRef(`player-${Math.random().toString(36).substr(2, 9)}`);
 
-  const isYouTube = url.includes("youtube.com") || url.includes("youtu.be");
-  const isVimeo = url.includes("vimeo.com");
-  const isDrive = url.includes("drive.google.com");
+  const isYouTube = safeUrl.includes("youtube.com") || safeUrl.includes("youtu.be");
+  const isVimeo = safeUrl.includes("vimeo.com");
+  const isDrive = safeUrl.includes("drive.google.com");
 
   // Initialize YouTube or Vimeo Player API
   useEffect(() => {

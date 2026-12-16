@@ -235,8 +235,8 @@ const AdminSupport = () => {
     const q = search.toLowerCase();
     const matchesSearch =
       !q ||
-      r.subject.toLowerCase().includes(q) ||
-      r.message.toLowerCase().includes(q) ||
+      (r.subject || "").toLowerCase().includes(q) ||
+      (r.message || "").toLowerCase().includes(q) ||
       r.profiles?.name?.toLowerCase().includes(q) ||
       r.profiles?.email?.toLowerCase().includes(q) ||
       r.profiles?.phone?.toLowerCase().includes(q);
@@ -345,7 +345,10 @@ const AdminSupport = () => {
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground">
-                          {format(new Date(req.created_at), "MMM d, yyyy • h:mm a")}
+                          {(() => {
+                            const d = req.created_at ? new Date(req.created_at) : null;
+                            return d && !isNaN(d.getTime()) ? format(d, "MMM d, yyyy • h:mm a") : "—";
+                          })()}
                         </span>
                       </div>
 

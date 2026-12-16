@@ -5,4 +5,16 @@ import { initErrorMonitoring } from "./lib/errorMonitoring";
 
 initErrorMonitoring();
 
-createRoot(document.getElementById("root")!).render(<App />);
+window.addEventListener("vite:preloadError", (event) => {
+  const lastReload = Number(sessionStorage.getItem("ott_chunk_reloaded_at") || "0");
+  if (Date.now() - lastReload > 10_000) {
+    event.preventDefault();
+    sessionStorage.setItem("ott_chunk_reloaded_at", String(Date.now()));
+    window.location.reload();
+  }
+});
+
+const rootElement = document.getElementById("root");
+if (rootElement) {
+  createRoot(rootElement).render(<App />);
+}

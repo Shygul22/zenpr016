@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -36,6 +37,9 @@ public class MainActivity extends BridgeActivity {
       WebSettings settings = webView.getSettings();
       // Remove "; wv)" token so Google OAuth works inside the in-app WebView and tag our Android app
       String ua = settings.getUserAgentString();
+      if (ua == null || ua.isEmpty()) {
+        ua = WebSettings.getDefaultUserAgent(this);
+      }
       if (ua != null) {
         String cleanUa = ua.replace("; wv)", ")").replace("Version/4.0 ", "");
         if (!cleanUa.contains("OptionTamilTraderApp")) {
@@ -77,6 +81,13 @@ public class MainActivity extends BridgeActivity {
             super.onReceivedError(view, request, error);
           }
         }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+          // Recover from Android WebView renderer termination instead of leaving a blank white screen
+          recreate();
+          return true;
+        }
       });
     }
   }
@@ -85,8 +96,10 @@ public class MainActivity extends BridgeActivity {
     if (host == null) return false;
     String h = host.toLowerCase();
     return h.equals("app.optiontamiltrader.sbs")
+      || h.endsWith(".optiontamiltrader.sbs")
       || h.endsWith(".supabase.co")
       || h.equals("accounts.google.com")
+      || h.endsWith(".google.com")
       || h.endsWith(".googleapis.com")
       || h.endsWith(".gstatic.com")
       || h.endsWith(".googleusercontent.com")
@@ -154,7 +167,7 @@ public class MainActivity extends BridgeActivity {
       + "<p>Unable to connect to Option Tamil Trader. Please check your Wi-Fi or mobile data and try again.</p>"
       + "<button onclick=\"window.location.replace('" + APP_URL + "')\">Retry Connection</button>"
       + "</div></body></html>";
-    view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+    view.loadDataWithBaseURL(APP_URL, html, "text/html", "UTF-8", APP_URL);
   }
 
   @Override

@@ -54,8 +54,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const getInitialStoredUser = (): UserProfile | null => {
     try {
       const raw = localStorage.getItem("custom_user");
-      return raw ? (JSON.parse(raw) as UserProfile) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as UserProfile | null;
+      if (!parsed || typeof parsed !== "object" || typeof parsed.id !== "string" || !parsed.id) {
+        localStorage.removeItem("custom_user");
+        return null;
+      }
+      return parsed;
     } catch {
+      localStorage.removeItem("custom_user");
       return null;
     }
   };
@@ -216,7 +223,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           rejectionReason: string | null;
         }>("auth_cache");
 
-        const sessionPromise = supabase.auth.getSession();
+        const sessionPromise = supabase.auth.getSession().catch(() => ({ data: { session: null } }));
         const timeoutPromise = new Promise<{ data: { session: null } }>((resolve) =>
           setTimeout(() => resolve({ data: { session: null } }), 3500)
         );
@@ -246,7 +253,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
         const storedUser = localStorage.getItem("custom_user");
         if (storedUser) {
-          const parsedUser = JSON.parse(storedUser);
+          const parsedUser = JSON.parse(storedUser) as UserProfile | null;
+          if (!parsedUser || typeof parsedUser !== "object" || typeof parsedUser.id !== "string" || !parsedUser.id) {
+            localStorage.removeItem("custom_user");
+            await syncProfile(null);
+            return;
+          }
           const { data: profile, error: profileError } = await supabase
             .from("profiles")
             .select("*")
@@ -279,15 +291,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, nextSession) => {
         if (!isMounted || event === "INITIAL_SESSION") return;
-        setSession(nextSession);
-        if (nextSession) {
-          await resolveGoogleSessionProfile(nextSession);
-          setLoading(false);
-        } else if (event === "SIGNED_OUT") {
-          localStorage.removeItem("custom_user");
-          removeEncryptedItem("auth_cache");
-          await syncProfile(null);
-          setLoading(false);
+        try {
+          setSession(nextSession);
+          if (nextSession) {
+            await resolveGoogleSessionProfile(nextSession);
+          } else if (event === "SIGNED_OUT") {
+            localStorage.removeItem("custom_user");
+            removeEncryptedItem("auth_cache");
+            await syncProfile(null);
+          }
+        } catch (err) {
+          console.error("Error handling auth state change:", err);
+        } finally {
+          if (isMounted) setLoading(false);
         }
       }
     );

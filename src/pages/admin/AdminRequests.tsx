@@ -186,7 +186,10 @@ const AdminRequests = () => {
                     </TableCell>
                     <TableCell className="font-medium">{request.courses?.title}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {format(new Date(request.created_at), "MMM d, h:mm a")}
+                      {(() => {
+                        const d = request.created_at ? new Date(request.created_at) : null;
+                        return d && !isNaN(d.getTime()) ? format(d, "MMM d, h:mm a") : "—";
+                      })()}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">

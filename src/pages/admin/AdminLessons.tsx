@@ -51,7 +51,7 @@ const AdminLessons = () => {
     },
   });
 
-  const { data: lessons, isLoading } = useQuery({
+  const { data: lessons, isLoading, isError, refetch } = useQuery({
     queryKey: ["admin-lessons", courseId],
     enabled: !!courseId,
     queryFn: async () => {
@@ -66,7 +66,7 @@ const AdminLessons = () => {
   });
 
   const filteredLessons = lessons?.filter((l) => 
-    l.title.toLowerCase().includes(search.toLowerCase())
+    (l.title || "").toLowerCase().includes(search.toLowerCase())
   );
 
   const saveMutation = useMutation({
@@ -272,6 +272,11 @@ const AdminLessons = () => {
         {isLoading ? (
           <div className="animate-pulse space-y-4">
             {[1, 2].map((i) => <div key={i} className="h-14 bg-muted rounded" />)}
+          </div>
+        ) : isError ? (
+          <div className="rounded-lg border p-8 text-center space-y-3">
+            <p className="text-sm text-muted-foreground">Unable to load lessons.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
           </div>
         ) : (
           <div className="rounded-lg border">
